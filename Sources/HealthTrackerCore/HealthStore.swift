@@ -1,0 +1,75 @@
+import Foundation
+public import GRDB
+import SQLiteData
+
+public final class HealthStore: Sendable {
+    public let database: any DatabaseWriter
+    public let databaseURL: URL
+    public let syncEngine: SyncEngine?
+    public let cloudKitSetupFailed: Bool
+
+    public init(databaseURL: URL, cloudKitContainer: String? = nil) throws {
+        self.databaseURL = databaseURL
+        try FileManager.default.createDirectory(
+            at: databaseURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        let database = try DatabasePool(path: databaseURL.path)
+        self.database = database
+
+        var migrator = DatabaseMigrator()
+        migrator.registerMigration("createProgram") { db in
+            try db.execute(sql: """
+                CREATE TABLE "programs" (
+                    "id" TEXT PRIMARY KEY NOT NULL ON CONFLICT REPLACE DEFAULT (uuid()),
+                    "phase" INTEGER NOT NULL DEFAULT 1,
+                    "startedAt" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    "phaseStartedAt" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                ) STRICT
+                """)
+            let now = Date()
+            try Program.insert {
+                Program(id: Program.singletonID, phase: 1, startedAt: now, phaseStartedAt: now)
+            }
+            .execute(db)
+        }
+        try migrator.migrate(database)
+
+        if let cloudKitContainer {
+            do {
+                syncEngine = try SyncEngine(
+                    for: database,
+                    privateTables: Program.self,
+                    containerIdentifier: cloudKitContainer,
+                    startImmediately: false
+                )
+                cloudKitSetupFailed = false
+            } catch {
+                syncEngine = nil
+                cloudKitSetupFailed = true
+            }
+        } else {
+            syncEngine = nil
+            cloudKitSetupFailed = false
+        }
+    }
+
+    public func program() throws -> Program {
+        try database.read(Self.fetchProgram)
+    }
+
+    public func programUpdates() -> AsyncValueObservation<Program> {
+        ValueObservation.tracking(Self.fetchProgram).values(in: database)
+    }
+
+    private static func fetchProgram(_ db: Database) throws -> Program {
+        guard let program = try Program.find(Program.singletonID).fetchOne(db) else {
+            throw StoreError.missingProgram
+        }
+        return program
+    }
+
+    private enum StoreError: Error {
+        case missingProgram
+    }
+}
