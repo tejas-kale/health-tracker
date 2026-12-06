@@ -34,6 +34,7 @@ public final class HealthStore: Sendable {
                 """)
                 .execute(db)
         }
+        migrator.registerHealthMetricsMigration()
         Self.registerProgressionMigration(in: &migrator)
         Self.registerIntakeMigration(in: &migrator)
         try migrator.migrate(database)
@@ -42,7 +43,9 @@ public final class HealthStore: Sendable {
             do {
                 syncEngine = try SyncEngine(
                     for: database,
-                    privateTables: Program.self, PhaseTransition.self, Intake.self,
+                    privateTables: Program.self,
+                    BodyMeasurement.self, Movement.self, MetricSettings.self,
+                    PhaseTransition.self, Intake.self,
                     containerIdentifier: cloudKitContainer,
                     startImmediately: false
                 )
