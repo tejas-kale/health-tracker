@@ -9,6 +9,10 @@ public struct Program: Sendable, Identifiable {
     public var phase: Int
     public var startedAt: Date
     public var phaseStartedAt: Date
+    public var deferredUntil: Date?
+    @Column(as: Habit?.RawRepresentation.self)
+    public var focus: Habit?
+    public var focusUntil: Date?
 
     public var isInMaintenance: Bool { phase == 5 }
 
@@ -17,13 +21,7 @@ public struct Program: Sendable, Identifiable {
     }
 
     public var currentHabit: String {
-        switch phase {
-        case 1: "Remove sweetened drinks"
-        case 2: "Fast overnight and skip snacks"
-        case 3: "Choose whole foods and natural fats"
-        case 4: "Eat a variety of plants and fermented foods"
-        default: "Keep all four Habits active"
-        }
+        Habit(rawValue: phase)?.title ?? "Keep all four Habits active"
     }
 
     public func phaseDay(on date: Date, calendar: Calendar = .current) -> Int {

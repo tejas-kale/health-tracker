@@ -28,18 +28,21 @@ public final class HealthStore: Sendable {
                 ) STRICT
                 """)
             let now = Date()
-            try Program.insert {
-                Program(id: Program.singletonID, phase: 1, startedAt: now, phaseStartedAt: now)
-            }
-            .execute(db)
+            try #sql("""
+                INSERT INTO "programs" ("id", "phase", "startedAt", "phaseStartedAt")
+                VALUES (\(Program.singletonID), 1, \(now), \(now))
+                """)
+                .execute(db)
         }
+        Self.registerProgressionMigration(in: &migrator)
+        Self.registerIntakeMigration(in: &migrator)
         try migrator.migrate(database)
 
         if let cloudKitContainer {
             do {
                 syncEngine = try SyncEngine(
                     for: database,
-                    privateTables: Program.self,
+                    privateTables: Program.self, PhaseTransition.self, Intake.self,
                     containerIdentifier: cloudKitContainer,
                     startImmediately: false
                 )
@@ -62,7 +65,7 @@ public final class HealthStore: Sendable {
         ValueObservation.tracking(Self.fetchProgram).values(in: database)
     }
 
-    private static func fetchProgram(_ db: Database) throws -> Program {
+    static func fetchProgram(_ db: Database) throws -> Program {
         guard let program = try Program.find(Program.singletonID).fetchOne(db) else {
             throw StoreError.missingProgram
         }
