@@ -33,13 +33,14 @@ public final class HealthStore: Sendable {
             }
             .execute(db)
         }
+        migrator.registerHealthMetricsMigration()
         try migrator.migrate(database)
 
         if let cloudKitContainer {
             do {
                 syncEngine = try SyncEngine(
                     for: database,
-                    privateTables: Program.self,
+                    privateTables: Program.self, BodyMeasurement.self, Movement.self, MetricSettings.self,
                     containerIdentifier: cloudKitContainer,
                     startImmediately: false
                 )
