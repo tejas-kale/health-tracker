@@ -200,6 +200,7 @@ private struct JournalNavigation: View {
             }
             TimelineView(.everyMinute) { context in
                 VStack(alignment: .leading, spacing: 22) {
+                    DailyProgressView(store: store, date: context.date, phase: program?.phase ?? 0)
                     if let program {
                         ProgramProgressionView(store: store, program: program, date: context.date)
                     }

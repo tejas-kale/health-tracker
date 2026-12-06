@@ -40,6 +40,7 @@ public final class HealthStore: Sendable {
         Self.registerProgressionMigration(in: &migrator)
         Self.registerIntakeMigration(in: &migrator)
         Self.registerPlantSpeciesMigration(in: &migrator)
+        Self.registerDailyCheckInMigration(in: &migrator)
         migrator.registerAppleHealthMigration()
         try migrator.migrate(database)
 
@@ -49,7 +50,7 @@ public final class HealthStore: Sendable {
                     for: database,
                     privateTables: Program.self,
                     BodyMeasurement.self, Movement.self, MetricSettings.self,
-                    PhaseTransition.self, Intake.self, PlantSpeciesEdit.self,
+                    PhaseTransition.self, Intake.self, PlantSpeciesEdit.self, DailyCheckIn.self,
                     StateOfMind.self,
                     containerIdentifier: cloudKitContainer,
                     startImmediately: false
