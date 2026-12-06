@@ -197,10 +197,19 @@ private struct JournalNavigation: View {
         JournalPage {
             JournalHeading(title: destination.heading)
                 .accessibilityIdentifier(destination.rawValue + "-heading")
-            JournalCard {
-                Text(destination.emptyMessage)
-                    .foregroundStyle(.secondary)
+            if destination == .plants {
+                PlantDiversityView(store: store, program: program)
+            } else {
+                JournalCard {
+                    Text(destination.emptyMessage)
+                        .foregroundStyle(.secondary)
+                }
             }
+            #if os(iOS)
+            if destination == .trends, let program, program.phase >= 4 {
+                PlantDiversityView(store: store, program: program)
+            }
+            #endif
         }
     }
 

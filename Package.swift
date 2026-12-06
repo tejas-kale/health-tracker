@@ -19,7 +19,8 @@ let package = Package(
             dependencies: [
                 .product(name: "SQLiteData", package: "sqlite-data"),
                 .product(name: "GRDB", package: "GRDB.swift"),
-            ]
+            ],
+            resources: [.process("Resources")]
         ),
         .target(name: "HealthTrackerUI", dependencies: ["HealthTrackerCore"]),
         .testTarget(name: "HealthTrackerCoreTests", dependencies: ["HealthTrackerCore"]),
