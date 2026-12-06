@@ -20,6 +20,7 @@ final class HealthTrackerAppDelegate: NSObject, UIApplicationDelegate {
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         HealthTrackerRoot.setUpAppleHealthBackgroundDelivery()
+        HealthTrackerRoot.setUpNudges()
         return true
     }
 }

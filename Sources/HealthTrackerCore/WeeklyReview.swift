@@ -167,7 +167,7 @@ extension HealthStore {
         }
     }
 
-    private static func fetchWeeklyReview(for week: WeeklyReviewWeek, in db: Database) throws -> WeeklyReview? {
+    static func fetchWeeklyReview(for week: WeeklyReviewWeek, in db: Database) throws -> WeeklyReview? {
         if let mac = try WeeklyReview.find(week.id(for: .mac)).fetchOne(db) { return mac }
         return try WeeklyReview.find(week.id(for: .iPhone)).fetchOne(db)
     }

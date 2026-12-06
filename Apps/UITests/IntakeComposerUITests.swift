@@ -23,7 +23,8 @@ final class IntakeComposerUITests: XCTestCase {
         row.tap()
         let sweetened = app.switches["Liquid Sugar or sweetener"]
         XCTAssertTrue(sweetened.waitForExistence(timeout: 5))
-        sweetened.tap()
+        sweetened.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertEqual(sweetened.value as? String, "1")
         app.buttons["save-intake"].tap()
 
         log.tap()
