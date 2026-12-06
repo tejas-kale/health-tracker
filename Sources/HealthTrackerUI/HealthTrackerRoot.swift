@@ -199,6 +199,8 @@ private struct JournalNavigation: View {
                 .accessibilityIdentifier(destination.rawValue + "-heading")
             if destination == .plants {
                 PlantDiversityView(store: store, program: program)
+            } else if destination == .trends {
+                HealthMetricsView(store: store)
             } else {
                 JournalCard {
                     Text(destination.emptyMessage)

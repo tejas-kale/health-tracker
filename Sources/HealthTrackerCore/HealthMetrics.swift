@@ -185,9 +185,11 @@ public struct HealthMetricsSnapshot: Sendable {
         var weekCalendar = calendar
         weekCalendar.firstWeekday = 2
         let week = weekCalendar.dateInterval(of: .weekOfYear, for: date)
-        let workouts = movements.count {
-            $0.kind == .workout && week?.contains($0.timestamp) == true
-        }
+        let workouts = week.map { week in
+            movements.count {
+                $0.kind == .workout && $0.timestamp >= week.start && $0.timestamp < week.end
+            }
+        } ?? 0
         return MovementSummary(todaySteps: stepTotal, weeklyWorkoutCount: workouts)
     }
 }

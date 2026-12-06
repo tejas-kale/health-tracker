@@ -13,38 +13,41 @@ struct PlantDiversityView: View {
     @State private var managing = false
 
     var body: some View {
-        if let program, program.phase >= 4 {
-            TimelineView(.everyMinute) { context in
-                JournalCard {
-                    if let diversity {
-                        meter(diversity)
-                    } else if failed {
-                        Text("Plant Species couldn’t be loaded.")
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ProgressView("Loading Plant Species")
-                    }
-                }
-                .task(id: ObservationKey(day: Calendar.current.startOfDay(for: context.date), savedDishPlants: savedDishPlants)) {
-                    do {
-                        for try await update in store.plantDiversityUpdates(on: context.date, savedDishPlants: savedDishPlants) {
-                            diversity = update
-                            failed = false
+        Group {
+            if let program, program.phase >= 4 {
+                TimelineView(.everyMinute) { context in
+                    JournalCard {
+                        if let diversity {
+                            meter(diversity)
+                        } else if failed {
+                            Text("Plant Species couldn’t be loaded.")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ProgressView("Loading Plant Species")
                         }
-                    } catch is CancellationError {
-                    } catch {
-                        failed = true
+                    }
+                    .task(id: ObservationKey(day: Calendar.current.startOfDay(for: context.date), savedDishPlants: savedDishPlants)) {
+                        do {
+                            for try await update in store.plantDiversityUpdates(on: context.date, savedDishPlants: savedDishPlants) {
+                                diversity = update
+                                failed = false
+                            }
+                        } catch is CancellationError {
+                        } catch {
+                            failed = true
+                        }
                     }
                 }
+            } else {
+                JournalCard {
+                    Text("The weekly Plant Species target begins in Phase 4.")
+                        .foregroundStyle(.secondary)
+                    manageButton
+                }
             }
-            .sheet(isPresented: $managing) {
-                PlantSpeciesManagementView(store: store, recent: diversity?.logged ?? [])
-            }
-        } else {
-            JournalCard {
-                Text("The weekly Plant Species target begins in Phase 4.")
-                    .foregroundStyle(.secondary)
-            }
+        }
+        .sheet(isPresented: $managing) {
+            PlantSpeciesManagementView(store: store, recent: diversity?.logged ?? [])
         }
     }
 
@@ -70,6 +73,10 @@ struct PlantDiversityView: View {
                 .padding(.top, 6)
             chips(summary.suggestions)
         }
+        manageButton
+    }
+
+    private var manageButton: some View {
         Button("Manage Plant Species") { managing = true }
             .buttonStyle(.borderless)
             .font(.caption)
