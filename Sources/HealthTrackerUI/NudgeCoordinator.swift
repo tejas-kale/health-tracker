@@ -142,7 +142,7 @@ public final class NudgeCoordinator: NSObject, UNUserNotificationCenterDelegate 
         var removeDelivered: [String] = []
         for item in recent {
             let reminder = item.occurrence
-            if snapshots[reminder.day]?.isComplete(reminder.kind) == true {
+            if !preferences.isEnabled(reminder.kind) || snapshots[reminder.day]?.isComplete(reminder.kind) == true {
                 history.recordAction(id: reminder.id, kind: reminder.kind, deliveredAt: item.actualDelivery)
                 removeDelivered.append(reminder.id)
             } else {
@@ -156,9 +156,11 @@ public final class NudgeCoordinator: NSObject, UNUserNotificationCenterDelegate 
         for kind in NudgeKind.allCases where history.isMuted(kind) { activePreferences.setEnabled(false, for: kind) }
         let mutedOrOff = recent.filter { !activePreferences.isEnabled($0.occurrence.kind) }.map(\.occurrence.id)
         center.removeDeliveredNotifications(withIdentifiers: removeDelivered + mutedOrOff)
-        snoozes = snoozes.filter { _, reminder in
-            reminder.delivery > now && activePreferences.isEnabled(reminder.kind)
-                && snapshots[reminder.day]?.permits(reminder.kind) != false
+        snoozes = snoozes.compactMapValues { reminder in
+            guard activePreferences.isEnabled(reminder.kind), snapshots[reminder.day]?.permits(reminder.kind) != false,
+                  let adjusted = activePreferences.quietHours.nextAllowedTime(reminder.delivery, calendar: calendar),
+                  adjusted > now else { return nil }
+            return NudgeOccurrence(id: reminder.id, kind: reminder.kind, day: reminder.day, delivery: adjusted)
         }
         Self.save(snoozes, for: Self.snoozesKey)
 
@@ -170,11 +172,7 @@ public final class NudgeCoordinator: NSObject, UNUserNotificationCenterDelegate 
                 }
             }.value
             guard !needsRefresh else { return }
-            let adjustedSnoozes = snoozes.values.compactMap { reminder -> NudgeOccurrence? in
-                guard let delivery = configuration.quietHours.nextAllowedTime(reminder.delivery, calendar: calendar) else { return nil }
-                return NudgeOccurrence(id: reminder.id, kind: reminder.kind, day: reminder.day, delivery: delivery)
-            }
-            try await updatePending(regular + adjustedSnoozes, existing: requests, calendar: calendar)
+            try await updatePending(regular + snoozes.values, existing: requests, calendar: calendar)
         } catch {
             Self.logger.error("Couldn’t update the local reminder schedule.")
         }

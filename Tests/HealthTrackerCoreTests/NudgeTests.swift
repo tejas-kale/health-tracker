@@ -87,3 +87,24 @@ import Testing
     history.settleUnactedDeliveries(asOf: time + 259_200)
     #expect(history.ignoreCount(.dailyCheckIn) == 0)
 }
+
+@Test func journalChangesSuppressCheckInDinnerAndWaistReminders() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let store = try HealthStore(databaseURL: folder.appending(path: "health.sqlite"))
+    let calendar = Calendar(identifier: .gregorian)
+    let sunday = PlantDiversity.week(containing: .now, calendar: calendar).end.addingTimeInterval(-5 * 3_600)
+    try store.advancePhase(on: store.program().startedAt)
+    let before = try store.nudgeDayState(on: sunday, calendar: calendar)
+    #expect(before.permits(.dailyCheckIn))
+    #expect(before.permits(.dinner))
+    #expect(before.permits(.waist))
+
+    try store.saveDailyCheckIn(DailyCheckIn(day: sunday, calendar: calendar), calendar: calendar)
+    try store.saveIntake(Intake(occurredAt: sunday, label: "Dinner"))
+    try store.saveBodyMeasurement(BodyMeasurement(timestamp: sunday, kind: .waist, value: 86))
+    let after = try store.nudgeDayState(on: sunday, calendar: calendar)
+    #expect(!after.permits(.dailyCheckIn))
+    #expect(!after.permits(.dinner))
+    #expect(!after.permits(.waist))
+}

@@ -164,9 +164,10 @@ private struct JournalNavigation: View {
             Tab("Trends", systemImage: "chart.xyaxis.line", value: .trends) {
                 ScrollViewReader { reader in
                     page(.trends)
-                        .task(id: plantNudgeID) {
-                            guard plantNudgeID != nil else { return }
+                        .task(id: [plantNudgeID, program?.phase.description]) {
+                            guard plantNudgeID != nil, (program?.phase ?? 0) >= Habit.plantDiversity.rawValue else { return }
                             withAnimation { reader.scrollTo("plant-species-nudge", anchor: .top) }
+                            plantNudgeID = nil
                         }
                 }
             }

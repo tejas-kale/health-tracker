@@ -80,3 +80,19 @@ private struct ReviewFixtureEngine: HealthInferenceEngine {
     #expect(!request.summary.contains("Outside the review"))
     #expect(request.summary.contains("Phase readiness: Phase 1"))
 }
+
+@Test func anArchivedWeeklyReviewSuppressesTheSundayNudge() async throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = try HealthStore(databaseURL: directory.appending(path: "health-tracker.sqlite"))
+    let calendar = Calendar(identifier: .gregorian)
+    let sunday = WeeklyReviewWeek.containing(.now, calendar: calendar).end.addingTimeInterval(-3_600)
+    let previousWeek = WeeklyReviewWeek.latestCompleted(asOf: sunday, calendar: calendar)
+
+    #expect(try store.nudgeDayState(on: sunday, calendar: calendar).permits(.weeklyReview))
+    _ = try await store.generateWeeklyReview(
+        for: previousWeek, using: ReviewFixtureEngine(), origin: .mac, modelRepository: "local/mac",
+        asOf: sunday, calendar: calendar
+    )
+    #expect(try !store.nudgeDayState(on: sunday, calendar: calendar).permits(.weeklyReview))
+}
