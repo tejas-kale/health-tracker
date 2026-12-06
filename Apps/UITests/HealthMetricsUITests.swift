@@ -27,6 +27,8 @@ final class HealthMetricsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Save"].waitForExistence(timeout: 5))
         app.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["Walking"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["1 / 3"].exists)
+        let workoutTarget = app.descendants(matching: .any)["weekly-workout-target"].firstMatch
+        XCTAssertTrue(workoutTarget.exists)
+        XCTAssertEqual(workoutTarget.value as? String, "1 / 3")
     }
 }

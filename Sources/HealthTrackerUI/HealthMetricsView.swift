@@ -169,11 +169,13 @@ struct HealthMetricsView: View {
                 heading("Movement", action: "Log Movement") { sheet = .movement }
                 targetProgress(
                     "Steps today",
+                    identifier: "daily-step-target",
                     current: summary.todaySteps,
                     target: data.settings.dailyStepTarget
                 )
                 targetProgress(
                     "Workouts this week",
+                    identifier: "weekly-workout-target",
                     current: summary.weeklyWorkoutCount,
                     target: data.settings.weeklyWorkoutTarget
                 )
@@ -208,16 +210,15 @@ struct HealthMetricsView: View {
         }
     }
 
-    private func targetProgress(_ title: String, current: Int?, target: Int) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            LabeledContent(title) {
-                if let current {
-                    Text("\(current.formatted()) / \(target.formatted())")
-                } else {
-                    Text("Target \(target.formatted())")
-                }
-            }
-            .font(.subheadline)
+    private func targetProgress(_ title: String, identifier: String, current: Int?, target: Int) -> some View {
+        let value = current.map { "\($0.formatted()) / \(target.formatted())" } ?? "Target \(target.formatted())"
+        return VStack(alignment: .leading, spacing: 4) {
+            LabeledContent(title, value: value)
+                .font(.subheadline)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(title)
+                .accessibilityValue(value)
+                .accessibilityIdentifier(identifier)
             if let current {
                 ProgressView(value: Double(min(current, target)), total: Double(target))
                     .tint(JournalPalette.sage(colorScheme))
