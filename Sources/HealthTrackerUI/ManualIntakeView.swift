@@ -6,16 +6,29 @@ struct ManualIntakeView: View {
     @Environment(\.dismiss) private var dismiss
     let store: HealthStore
     let isEditing: Bool
+    let original: Intake?
+    let photoJPEG: Data?
+    let onSaved: (() -> Void)?
 
     @State private var draft: Intake
     @State private var activePhase = 0
     @State private var showError = false
     @State private var confirmDelete = false
 
-    init(store: HealthStore, intake: Intake? = nil, occurredAt: Date = Date()) {
+    init(
+        store: HealthStore,
+        intake: Intake? = nil,
+        occurredAt: Date = Date(),
+        prefill: Intake? = nil,
+        photoJPEG: Data? = nil,
+        onSaved: (() -> Void)? = nil
+    ) {
         self.store = store
         isEditing = intake != nil
-        _draft = State(initialValue: intake ?? Intake(occurredAt: occurredAt))
+        original = intake
+        self.photoJPEG = photoJPEG
+        self.onSaved = onSaved
+        _draft = State(initialValue: intake ?? prefill ?? Intake(occurredAt: occurredAt))
     }
 
     var body: some View {
@@ -120,8 +133,9 @@ struct ManualIntakeView: View {
             intake.breaksFast = true
         }
         do {
-            try store.saveIntake(intake)
-            dismiss()
+            let rememberDish = original.map { !intake.hasSameSignals(as: $0) } ?? false
+            try store.saveIntake(intake, photoJPEG: photoJPEG, rememberDish: rememberDish)
+            if let onSaved { onSaved() } else { dismiss() }
         } catch {
             showError = true
         }

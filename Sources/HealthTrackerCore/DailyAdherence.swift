@@ -74,7 +74,7 @@ extension HealthStore {
         .values(in: database)
     }
 
-    private static func fetchAdherence(
+    static func fetchAdherence(
         in interval: DateInterval, asOf: Date, calendar: Calendar, db: Database
     ) throws -> [DailyAdherence] {
         guard interval.duration > 0,

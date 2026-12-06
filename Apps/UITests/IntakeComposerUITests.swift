@@ -1,0 +1,51 @@
+import XCTest
+
+final class IntakeComposerUITests: XCTestCase {
+    @MainActor
+    func testRememberedDishOpensReviewAndSaveForMacLogsPendingIntake() {
+        let app = XCUIApplication()
+        app.launchEnvironment["HEALTH_TRACKER_LOCAL_ONLY"] = "1"
+        app.launchEnvironment["HEALTH_TRACKER_TEST_STORE"] = UUID().uuidString
+        app.launch()
+
+        let log = app.buttons["log-intake"]
+        XCTAssertTrue(log.waitForExistence(timeout: 10))
+        log.tap()
+        app.buttons["manual-intake"].tap()
+        let label = app.textFields["intake-label"]
+        XCTAssertTrue(label.waitForExistence(timeout: 5))
+        label.tap()
+        label.typeText("Dal")
+        app.buttons["save-intake"].tap()
+
+        let row = app.buttons["intake-row"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        let sweetened = app.switches["Liquid Sugar or sweetener"]
+        XCTAssertTrue(sweetened.waitForExistence(timeout: 5))
+        sweetened.tap()
+        app.buttons["save-intake"].tap()
+
+        log.tap()
+        let remembered = app.buttons["recent-saved-dish"]
+        XCTAssertTrue(remembered.waitForExistence(timeout: 5))
+        XCTAssertEqual(remembered.label, "Dal")
+        remembered.tap()
+        let name = app.textFields["review-dish-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        XCTAssertEqual(name.value as? String, "Dal")
+        app.buttons["save-intake"].tap()
+
+        log.tap()
+        let multiline = app.textViews["capture-description"]
+        let text = multiline.exists ? multiline : app.textFields["capture-description"]
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        text.tap()
+        text.typeText("Rotis")
+        XCTAssertFalse(remembered.exists)
+        app.buttons["defer-intake"].tap()
+        let pendingRows = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "intake-row", "Pending extraction"))
+        XCTAssertTrue(pendingRows.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(pendingRows.firstMatch.label.contains("Rotis"))
+    }
+}
