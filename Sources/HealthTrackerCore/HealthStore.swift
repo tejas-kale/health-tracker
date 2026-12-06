@@ -14,7 +14,9 @@ public final class HealthStore: Sendable {
             at: databaseURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        let database = try DatabasePool(path: databaseURL.path)
+        var configuration = Configuration()
+        configuration.prepareDatabase(Self.preparePlantSpeciesQueries)
+        let database = try DatabasePool(path: databaseURL.path, configuration: configuration)
         self.database = database
 
         var migrator = DatabaseMigrator()
@@ -37,6 +39,7 @@ public final class HealthStore: Sendable {
         migrator.registerHealthMetricsMigration()
         Self.registerProgressionMigration(in: &migrator)
         Self.registerIntakeMigration(in: &migrator)
+        Self.registerPlantSpeciesMigration(in: &migrator)
         migrator.registerAppleHealthMigration()
         try migrator.migrate(database)
 
@@ -46,7 +49,7 @@ public final class HealthStore: Sendable {
                     for: database,
                     privateTables: Program.self,
                     BodyMeasurement.self, Movement.self, MetricSettings.self,
-                    PhaseTransition.self, Intake.self,
+                    PhaseTransition.self, Intake.self, PlantSpeciesEdit.self,
                     StateOfMind.self,
                     containerIdentifier: cloudKitContainer,
                     startImmediately: false

@@ -10,6 +10,6 @@ xcodegen generate
 open HealthTracker.xcodeproj
 ```
 
-Choose the `HealthTrackerIOS` scheme for iPhone or `HealthTrackerMac` for macOS. The apps share the `HealthTrackerCore` persistence and `HealthTrackerUI` packages. Run the core test suite with `swift test` from the repository root or run the iPhone UI smoke test through the iOS scheme.
+Choose the `HealthTrackerIOS` scheme for iPhone or `HealthTrackerMac` for macOS. The apps share the `HealthTrackerCore` persistence and `HealthTrackerUI` packages. Use Xcode's Test action on `HealthTrackerMac` for the shared Core tests and on `HealthTrackerIOS` for the iPhone simulator UI tests. Xcode builds the MLX Metal shaders required by the app.
 
 Signed device and Mac builds use the private CloudKit database in `iCloud.com.tejaskale.healthtracker`. The app uses that container on both platforms. Local development on an iOS simulator works without provisioning or an iCloud account. To run an unsigned Mac build against a local store, launch with `HEALTH_TRACKER_LOCAL_ONLY=1`.

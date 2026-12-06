@@ -60,7 +60,8 @@ targets:
     dependencies:
       - package: HealthTracker
         product: HealthTrackerUI
-    scheme: {}
+    scheme:
+      testTargets: [HealthTrackerCoreTests]
     settings:
       base:
         ENABLE_HARDENED_RUNTIME: YES
@@ -89,3 +90,14 @@ targets:
       base:
         PRODUCT_NAME: HealthTrackerUITests
         PRODUCT_BUNDLE_IDENTIFIER: com.tejaskale.healthtracker.uitests
+  HealthTrackerCoreTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [../Tests/HealthTrackerCoreTests]
+    dependencies:
+      - package: HealthTracker
+        product: HealthTrackerCore
+    settings:
+      base:
+        PRODUCT_NAME: HealthTrackerCoreTests
+        PRODUCT_BUNDLE_IDENTIFIER: com.tejaskale.healthtracker.coretests
