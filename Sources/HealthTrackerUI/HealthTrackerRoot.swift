@@ -198,7 +198,9 @@ private struct JournalNavigation: View {
         JournalPage {
             JournalHeading(title: destination.heading)
                 .accessibilityIdentifier(destination.rawValue + "-heading")
-            if destination == .trends {
+            if destination == .plants {
+                PlantDiversityView(store: store, program: program)
+            } else if destination == .trends {
                 HealthMetricsView(store: store)
             } else {
                 JournalCard {
@@ -206,6 +208,11 @@ private struct JournalNavigation: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            #if os(iOS)
+            if destination == .trends, let program, program.phase >= 4 {
+                PlantDiversityView(store: store, program: program)
+            }
+            #endif
         }
     }
 

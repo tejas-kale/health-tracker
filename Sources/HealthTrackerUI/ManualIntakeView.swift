@@ -8,7 +8,6 @@ struct ManualIntakeView: View {
     let isEditing: Bool
 
     @State private var draft: Intake
-    @State private var plants: String
     @State private var activePhase = 0
     @State private var showError = false
     @State private var confirmDelete = false
@@ -17,7 +16,6 @@ struct ManualIntakeView: View {
         self.store = store
         isEditing = intake != nil
         _draft = State(initialValue: intake ?? Intake(occurredAt: occurredAt))
-        _plants = State(initialValue: intake?.plantSpecies.joined(separator: ", ") ?? "")
     }
 
     var body: some View {
@@ -43,13 +41,13 @@ struct ManualIntakeView: View {
                 }
                 if activePhase >= 3, draft.kind != .beverage { wholeFood }
                 if activePhase >= 4 {
-                    Toggle("Fermented Serving", isOn: $draft.fermentedServing)
+                    FermentedServingToggle(isOn: $draft.fermentedServing)
                     plantSpecies
                 }
                 if activePhase < 4 {
                     DisclosureGroup("More signals") {
                         if activePhase < 3, draft.kind != .beverage { wholeFood }
-                        Toggle("Fermented Serving", isOn: $draft.fermentedServing)
+                        FermentedServingToggle(isOn: $draft.fermentedServing)
                         plantSpecies
                     }
                 }
@@ -108,7 +106,7 @@ struct ManualIntakeView: View {
     }
 
     private var plantSpecies: some View {
-        TextField("Plant Species, separated by commas", text: $plants)
+        PlantSpeciesEditor(store: store, plantSpecies: $draft.plantSpecies)
     }
 
     private func save() {
@@ -121,9 +119,6 @@ struct ManualIntakeView: View {
         if intake.kind != .beverage || intake.liquidSugar {
             intake.breaksFast = true
         }
-        intake.plantSpecies = plants.split(separator: ",")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
         do {
             try store.saveIntake(intake)
             dismiss()
