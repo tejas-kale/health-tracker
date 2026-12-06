@@ -106,6 +106,9 @@ private struct JournalNavigation: View {
                     syncFailed = true
                 }
             }
+            #if os(macOS)
+            .modifier(WeeklyReviewRegenerationMonitor(store: store))
+            #endif
             #if os(iOS)
             .onChange(of: scenePhase, initial: true) { _, phase in
                 guard phase == .active else { return }
@@ -226,6 +229,10 @@ private struct JournalNavigation: View {
                 PlantDiversityView(store: store, program: program)
             } else if destination == .trends {
                 HealthMetricsView(store: store)
+            } else if destination == .reviews {
+                TimelineView(.everyMinute) { context in
+                    WeeklyReviewsView(store: store, program: program, date: context.date)
+                }
             } else {
                 JournalCard {
                     Text(destination.emptyMessage)
