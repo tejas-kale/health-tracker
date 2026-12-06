@@ -8,5 +8,6 @@ struct HealthTrackerApp: App {
             HealthTrackerRoot()
         }
         .defaultSize(width: 940, height: 720)
+        .commands { HealthDataCommands() }
     }
 }

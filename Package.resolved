@@ -1,5 +1,5 @@
 {
-  "originHash" : "a2e8fc4c427d7287a175b08365038952b7e53db434991b1f76dc972b8b050f78",
+  "originHash" : "f19496737e0c0fc398b84e1f1c0ccc9ed11467f0a57854845a1a14b29a30f6a0",
   "pins" : [
     {
       "identity" : "combine-schedulers",
@@ -224,6 +224,15 @@
       "state" : {
         "revision" : "6447536015f3d600f3d65323b10976103b337ca7",
         "version" : "0.13.0"
+      }
+    },
+    {
+      "identity" : "zipfoundation",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/weichsel/ZIPFoundation.git",
+      "state" : {
+        "revision" : "e7048f0569f0ba37df26f8357f560b9d25e9a284",
+        "version" : "0.9.21"
       }
     }
   ],

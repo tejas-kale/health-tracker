@@ -106,6 +106,7 @@ private struct JournalNavigation: View {
             }
             #if os(macOS)
             .modifier(WeeklyReviewRegenerationMonitor(store: store))
+            .modifier(MacHealthDataLifecycle(store: store))
             #endif
             #if os(iOS)
             .onChange(of: scenePhase, initial: true) { _, phase in
