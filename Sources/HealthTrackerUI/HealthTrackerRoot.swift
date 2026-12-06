@@ -28,6 +28,12 @@ public struct HealthTrackerRoot: View {
     }
 
     #if os(iOS)
+    public static func setUpNudges() {
+        let nudges = NudgeCoordinator.shared
+        nudges.install()
+        if case .success(let store) = liveStore { nudges.configure(store: store) }
+    }
+
     public static func setUpAppleHealthBackgroundDelivery() {
         if case .success(let store) = liveStore {
             AppleHealthAccess.shared.configure(store: store)
@@ -77,6 +83,9 @@ private struct JournalNavigation: View {
     @State private var tab: JournalDestination = .today
     #if os(iOS)
     @Environment(\.scenePhase) private var scenePhase
+    @State private var nudges = NudgeCoordinator.shared
+    @State private var openNudge: NudgeOccurrence?
+    @State private var plantNudgeID: String?
     #endif
     #if os(macOS)
     @State private var selection: JournalDestination? = .today
@@ -107,8 +116,23 @@ private struct JournalNavigation: View {
                 }
             }
             #if os(iOS)
+            .task { await nudges.observeJournal(store) }
+            .onChange(of: nudges.route, initial: true) { _, reminder in
+                guard let reminder else { return }
+                routeNudge(reminder)
+                nudges.route = nil
+            }
+            .sheet(item: $openNudge) { reminder in
+                NavigationStack {
+                    nudgeSheet(reminder)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
+                nudges.refresh()
+            }
             .onChange(of: scenePhase, initial: true) { _, phase in
                 guard phase == .active else { return }
+                nudges.refresh()
                 AppleHealthAccess.shared.configure(store: store)
                 Task { await AppleHealthAccess.shared.refresh() }
             }
@@ -137,7 +161,13 @@ private struct JournalNavigation: View {
                     }
             }
             Tab("Trends", systemImage: "chart.xyaxis.line", value: .trends) {
-                page(.trends)
+                ScrollViewReader { reader in
+                    page(.trends)
+                        .task(id: plantNudgeID) {
+                            guard plantNudgeID != nil else { return }
+                            withAnimation { reader.scrollTo("plant-species-nudge", anchor: .top) }
+                        }
+                }
             }
             Tab("Review", systemImage: "text.book.closed", value: .reviews) {
                 page(.reviews)
@@ -235,10 +265,44 @@ private struct JournalNavigation: View {
             #if os(iOS)
             if destination == .trends, let program, program.phase >= 4 {
                 PlantDiversityView(store: store, program: program)
+                    .id("plant-species-nudge")
             }
             #endif
         }
     }
+
+    #if os(iOS)
+    private func routeNudge(_ reminder: NudgeOccurrence) {
+        switch reminder.kind {
+        case .dailyCheckIn, .dinner, .waist:
+            tab = .today
+            openNudge = reminder
+        case .plantSpecies:
+            tab = .trends
+            plantNudgeID = reminder.id
+        case .weeklyReview:
+            tab = .reviews
+        }
+    }
+
+    @ViewBuilder
+    private func nudgeSheet(_ reminder: NudgeOccurrence) -> some View {
+        switch reminder.kind {
+        case .dailyCheckIn:
+            DailyCheckInView(store: store, date: reminder.day)
+        case .dinner:
+            let calendar = Calendar.current
+            let timestamp = calendar.isDateInToday(reminder.day) ? Date()
+                : calendar.date(bySettingHour: 18, minute: 45, second: 0, of: reminder.day) ?? reminder.day
+            ManualIntakeView(store: store, occurredAt: timestamp)
+        case .waist:
+            let unit = (try? store.metricSettings().unit) ?? .metric
+            BodyMeasurementForm(store: store, kind: .waist, unit: unit)
+        case .plantSpecies, .weeklyReview:
+            EmptyView()
+        }
+    }
+    #endif
 
     private var syncStatus: String {
         if store.cloudKitSetupFailed || syncFailed { return "iCloud unavailable" }
