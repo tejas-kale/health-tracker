@@ -75,20 +75,7 @@ private struct JournalNavigation: View {
         navigation
             .sheet(isPresented: $isLogging) {
                 NavigationStack {
-                    ContentUnavailableView(
-                        "Log Intake",
-                        systemImage: "fork.knife",
-                        description: Text("Your Meals, Snacks and Beverages appear in Today.")
-                    )
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Close") { isLogging = false }
-                                .accessibilityIdentifier("close-log")
-                        }
-                    }
-                    #if os(macOS)
-                    .frame(minWidth: 420, minHeight: 280)
-                    #endif
+                    ManualIntakeView(store: store)
                 }
             }
             .task {
@@ -193,11 +180,15 @@ private struct JournalNavigation: View {
                 Text("Program unavailable")
                     .foregroundStyle(.secondary)
             }
-            JournalCard {
-                Text("Intake Timeline")
-                    .font(.headline)
-                Text("No Intake logged today.")
-                    .foregroundStyle(.secondary)
+            TimelineView(.everyMinute) { context in
+                VStack(alignment: .leading, spacing: 22) {
+                    if let program {
+                        ProgramProgressionView(store: store, program: program, date: context.date)
+                    }
+                    if let day = Calendar.current.dateInterval(of: .day, for: context.date) {
+                        IntakeTimeline(store: store, day: day, phase: program?.phase ?? 0)
+                    }
+                }
             }
         }
     }
