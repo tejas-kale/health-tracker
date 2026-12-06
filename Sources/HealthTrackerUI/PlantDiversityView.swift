@@ -6,7 +6,7 @@ struct PlantDiversityView: View {
     @Environment(\.colorScheme) private var colorScheme
     let store: HealthStore
     let program: Program?
-    var savedDishPlants: [String] = []
+    @State private var savedDishPlants: [String] = []
 
     @State private var diversity: PlantDiversity?
     @State private var failed = false
@@ -44,6 +44,15 @@ struct PlantDiversityView: View {
                         .foregroundStyle(.secondary)
                     manageButton
                 }
+            }
+        }
+        .task {
+            do {
+                for try await plants in store.savedDishPlantUpdates() {
+                    savedDishPlants = plants
+                }
+            } catch {
+                savedDishPlants = []
             }
         }
         .sheet(isPresented: $managing) {

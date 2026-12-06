@@ -74,9 +74,7 @@ private struct JournalNavigation: View {
     var body: some View {
         navigation
             .sheet(isPresented: $isLogging) {
-                NavigationStack {
-                    ManualIntakeView(store: store)
-                }
+                IntakeComposer(store: store)
             }
             .task {
                 do {

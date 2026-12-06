@@ -39,6 +39,7 @@ final class JournalUITests: XCTestCase {
         let log = app.buttons["log-intake"]
         XCTAssertTrue(log.waitForExistence(timeout: 10))
         log.tap()
+        app.buttons["manual-intake"].tap()
         let label = app.textFields["intake-label"]
         XCTAssertTrue(label.waitForExistence(timeout: 5))
         label.tap()

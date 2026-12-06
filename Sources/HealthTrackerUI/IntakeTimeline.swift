@@ -56,13 +56,22 @@ struct IntakeTimeline: View {
 
     private func intakeRow(_ intake: Intake) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: intake.kind.icon)
-                .foregroundStyle(.secondary)
-                .frame(width: 24)
-                .accessibilityHidden(true)
+            if let photoID = intake.photoID {
+                TimelineIntakePhoto(store: store, photoID: photoID, fallbackIcon: intake.kind.icon)
+            } else {
+                Image(systemName: intake.kind.icon)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 24)
+                    .accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 4) {
                 Text(intake.title)
                     .font(.subheadline.weight(.semibold))
+                if intake.enrichmentStatus == .pending {
+                    Text("Pending extraction")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 if !intake.slipHabits(activePhase: phase).isEmpty {
                     Text("Slip")
                         .font(.caption.weight(.medium))
@@ -85,5 +94,36 @@ struct IntakeTimeline: View {
         .frame(minHeight: 44, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+    }
+}
+
+
+private struct TimelineIntakePhoto: View {
+    let store: HealthStore
+    let photoID: UUID
+    let fallbackIcon: String
+
+    @State private var jpeg: Data?
+
+    var body: some View {
+        Group {
+            if let jpeg {
+                IntakePhotoImage(jpegData: jpeg, width: 50, height: 44)
+            } else {
+                Image(systemName: fallbackIcon)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 24)
+                    .accessibilityHidden(true)
+            }
+        }
+        .task(id: photoID) {
+            do {
+                for try await data in store.intakePhotoUpdates(id: photoID) {
+                    jpeg = data?.jpegData
+                }
+            } catch {
+                jpeg = nil
+            }
+        }
     }
 }

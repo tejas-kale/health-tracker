@@ -51,6 +51,12 @@ public struct Intake: Identifiable, Sendable {
     public var plantSpecies: [String]
     public var slipContext: String?
 
+    public var photoID: UUID?
+    public var captureText: String?
+    @Column(as: EnrichmentStatus.RawRepresentation.self)
+    public var enrichmentStatus: EnrichmentStatus
+    public var userEditedAt: Date?
+
     public init(
         id: UUID = UUID(),
         kind: IntakeKind = .meal,
@@ -61,7 +67,11 @@ public struct Intake: Identifiable, Sendable {
         fermentedServing: Bool = false,
         breaksFast: Bool = true,
         plantSpecies: [String] = [],
-        slipContext: String? = nil
+        slipContext: String? = nil,
+        photoID: UUID? = nil,
+        captureText: String? = nil,
+        enrichmentStatus: EnrichmentStatus = .none,
+        userEditedAt: Date? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -73,9 +83,22 @@ public struct Intake: Identifiable, Sendable {
         self.breaksFast = breaksFast
         self.plantSpecies = plantSpecies
         self.slipContext = slipContext
+        self.photoID = photoID
+        self.captureText = captureText
+        self.enrichmentStatus = enrichmentStatus
+        self.userEditedAt = userEditedAt
     }
 
     public var title: String { label.isEmpty ? kind.title : label }
+
+    public func hasSameSignals(as other: Intake) -> Bool {
+        kind == other.kind
+            && liquidSugar == other.liquidSugar
+            && wholeFood == other.wholeFood
+            && fermentedServing == other.fermentedServing
+            && breaksFast == other.breaksFast
+            && Set(plantSpecies) == Set(other.plantSpecies)
+    }
 
     public func slipHabits(activePhase: Int) -> [Habit] {
         Habit.active(in: activePhase).filter { habit in
@@ -118,9 +141,31 @@ extension HealthStore {
         ValueObservation.tracking { try Self.fetchIntakes(in: interval, db: $0) }.values(in: database)
     }
 
-    public func saveIntake(_ intake: Intake) throws {
+    public func saveIntake(_ intake: Intake, photoJPEG: Data? = nil, rememberDish: Bool = false) throws {
         try database.write { db in
-            try Intake.upsert { intake }.execute(db)
+            var saved = intake
+            if let original = try Intake.find(intake.id).fetchOne(db) {
+                saved.userEditedAt = Date()
+                saved.photoID = saved.photoID ?? original.photoID
+                switch original.enrichmentStatus {
+                case .pending, .running, .needsReview, .failed:
+                    saved.enrichmentStatus = .confirmed
+                case .none, .confirmed:
+                    break
+                }
+            }
+            if photoJPEG != nil, saved.photoID == nil { saved.photoID = UUID() }
+            try Intake.upsert { saved }.execute(db)
+            if let photoJPEG, let photoID = saved.photoID {
+                try IntakePhoto.upsert {
+                    IntakePhoto(id: photoID, intakeID: saved.id, jpegData: photoJPEG)
+                }
+                .execute(db)
+            }
+            let name = saved.label.trimmingCharacters(in: .whitespacesAndNewlines)
+            if rememberDish, !name.isEmpty {
+                try SavedDish.upsert { SavedDish(intake: saved, name: name, now: Date()) }.execute(db)
+            }
         }
     }
 
