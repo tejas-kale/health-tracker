@@ -206,9 +206,13 @@ private struct JournalNavigation: View {
         JournalPage {
             JournalHeading(title: destination.heading)
                 .accessibilityIdentifier(destination.rawValue + "-heading")
-            JournalCard {
-                Text(destination.emptyMessage)
-                    .foregroundStyle(.secondary)
+            if destination == .trends {
+                HealthMetricsView(store: store)
+            } else {
+                JournalCard {
+                    Text(destination.emptyMessage)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
     }
