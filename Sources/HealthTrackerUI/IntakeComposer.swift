@@ -24,10 +24,7 @@ struct IntakeComposer: View {
     @State private var text = ""
     @State private var photo: CapturedIntakePhoto?
     @State private var recentDishes: [SavedDish] = []
-    @State private var path: [Step] = []
-    @State private var review: IntakeComposerReview?
-    @State private var manualCapture: IntakeCapture?
-    @State private var selectedDish = false
+    @State private var path: [Route] = []
     @State private var isLoadingPhoto = false
     @State private var extractionTask: Task<Void, Never>?
     @State private var extractionMessage: String?
@@ -61,27 +58,23 @@ struct IntakeComposer: View {
                             .accessibilityIdentifier("close-log")
                     }
                 }
-                .navigationDestination(for: Step.self) { step in
-                    switch step {
-                    case .manual:
-                        if let manualCapture {
-                            ManualIntakeView(
-                                store: store,
-                                prefill: manualCapture.draft(),
-                                photoJPEG: manualCapture.photo?.jpegData,
-                                onSaved: { dismiss() }
-                            )
-                        }
-                    case .review:
-                        if let review {
-                            IntakeReviewView(
-                                store: store,
-                                review: review,
-                                photoJPEG: photo?.jpegData,
-                                selectedDish: selectedDish,
-                                onSaved: { dismiss() }
-                            )
-                        }
+                .navigationDestination(for: Route.self) { route in
+                    switch route.destination {
+                    case .manual(let capture):
+                        ManualIntakeView(
+                            store: store,
+                            prefill: capture.draft(),
+                            photoJPEG: capture.photo?.jpegData,
+                            onSaved: { dismiss() }
+                        )
+                    case .review(let review, let photoJPEG, let selectedDish):
+                        IntakeReviewView(
+                            store: store,
+                            review: review,
+                            photoJPEG: photoJPEG,
+                            selectedDish: selectedDish,
+                            onSaved: { dismiss() }
+                        )
                     }
                 }
         }
@@ -253,8 +246,7 @@ struct IntakeComposer: View {
     private func openManual() {
         extractionTask?.cancel()
         extractionTask = nil
-        manualCapture = capture
-        path.append(.manual)
+        path.append(Route(destination: .manual(capture)))
     }
 
     private func choosePhoto() {
@@ -321,9 +313,7 @@ struct IntakeComposer: View {
     }
 
     private func openReview(_ review: IntakeComposerReview, usingSavedDish: Bool = false) {
-        selectedDish = usingSavedDish
-        self.review = review
-        path.append(.review)
+        path.append(Route(destination: .review(review, photo?.jpegData, usingSavedDish)))
     }
 
     private func saveForMac() {
@@ -338,7 +328,16 @@ struct IntakeComposer: View {
         }
     }
 
-    private enum Step: Hashable {
-        case manual, review
+    private struct Route: Hashable {
+        enum Destination {
+            case manual(IntakeCapture)
+            case review(IntakeComposerReview, Data?, Bool)
+        }
+
+        let id = UUID()
+        let destination: Destination
+
+        static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+        func hash(into hasher: inout Hasher) { hasher.combine(id) }
     }
 }
