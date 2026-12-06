@@ -64,7 +64,7 @@ extension HealthStore {
         )
     }
 
-    private static func fetchMetricSettings(_ db: Database) throws -> MetricSettings {
+    static func fetchMetricSettings(_ db: Database) throws -> MetricSettings {
         try MetricSettings.find(MetricSettings.singletonID).fetchOne(db) ?? MetricSettings()
     }
 
@@ -72,8 +72,9 @@ extension HealthStore {
         try BodyMeasurement.order { $0.timestamp.desc() }.fetchAll(db)
     }
 
-    private static func fetchMovements(_ db: Database) throws -> [Movement] {
-        try Movement.order { $0.timestamp.desc() }.fetchAll(db)
+    static func fetchMovements(_ db: Database) throws -> [Movement] {
+        let movements = try Movement.order { ($0.timestamp.desc(), $0.id.asc()) }.fetchAll(db)
+        return Movement.resolvingAppleHealthWorkouts(in: movements)
     }
 
     private static func fetchWeightTrend(_ db: Database) throws -> [WeightTrendPoint] {

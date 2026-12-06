@@ -37,6 +37,7 @@ public final class HealthStore: Sendable {
         migrator.registerHealthMetricsMigration()
         Self.registerProgressionMigration(in: &migrator)
         Self.registerIntakeMigration(in: &migrator)
+        migrator.registerAppleHealthMigration()
         try migrator.migrate(database)
 
         if let cloudKitContainer {
@@ -46,6 +47,7 @@ public final class HealthStore: Sendable {
                     privateTables: Program.self,
                     BodyMeasurement.self, Movement.self, MetricSettings.self,
                     PhaseTransition.self, Intake.self,
+                    StateOfMind.self,
                     containerIdentifier: cloudKitContainer,
                     startImmediately: false
                 )
