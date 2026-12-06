@@ -27,6 +27,14 @@ public struct HealthTrackerRoot: View {
         }
     }
 
+    #if os(iOS)
+    public static func setUpAppleHealthBackgroundDelivery() {
+        if case .success(let store) = liveStore {
+            AppleHealthAccess.shared.configure(store: store)
+        }
+    }
+    #endif
+
     private static func openStore() throws -> HealthStore {
         let environment = ProcessInfo.processInfo.environment
         var home = try FileManager.default.url(
@@ -67,6 +75,9 @@ private struct JournalNavigation: View {
     @State private var isLogging = false
     @State private var syncFailed = false
     @State private var tab: JournalDestination = .today
+    #if os(iOS)
+    @Environment(\.scenePhase) private var scenePhase
+    #endif
     #if os(macOS)
     @State private var selection: JournalDestination? = .today
     #endif
@@ -93,6 +104,16 @@ private struct JournalNavigation: View {
                     syncFailed = true
                 }
             }
+            #if os(macOS)
+            .modifier(WeeklyReviewRegenerationMonitor(store: store))
+            #endif
+            #if os(iOS)
+            .onChange(of: scenePhase, initial: true) { _, phase in
+                guard phase == .active else { return }
+                AppleHealthAccess.shared.configure(store: store)
+                Task { await AppleHealthAccess.shared.refresh() }
+            }
+            #endif
     }
 
     private var navigation: some View {
@@ -186,10 +207,16 @@ private struct JournalNavigation: View {
                     }
                     if let day = Calendar.current.dateInterval(of: .day, for: context.date) {
                         IntakeTimeline(store: store, day: day, phase: program?.phase ?? 0)
+                        TodayHealthFooter(store: store, day: day)
                     }
                 }
             }
         }
+        #if os(iOS)
+        .refreshable {
+            await AppleHealthAccess.shared.refresh()
+        }
+        #endif
     }
 
     private func page(_ destination: JournalDestination) -> some View {
@@ -200,6 +227,10 @@ private struct JournalNavigation: View {
                 PlantDiversityView(store: store, program: program)
             } else if destination == .trends {
                 HealthMetricsView(store: store)
+            } else if destination == .reviews {
+                TimelineView(.everyMinute) { context in
+                    WeeklyReviewsView(store: store, program: program, date: context.date)
+                }
             } else {
                 JournalCard {
                     Text(destination.emptyMessage)

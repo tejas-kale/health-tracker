@@ -47,7 +47,7 @@ extension HealthStore {
         .values(in: database)
     }
 
-    private static func fetchPlantDiversity(
+    static func fetchPlantDiversity(
         on date: Date,
         calendar: Calendar,
         savedDishPlants: [String],
