@@ -77,7 +77,7 @@ extension HealthStore {
         return Movement.resolvingAppleHealthWorkouts(in: movements)
     }
 
-    private static func fetchWeightTrend(_ db: Database) throws -> [WeightTrendPoint] {
+    static func fetchWeightTrend(_ db: Database) throws -> [WeightTrendPoint] {
         try Row.fetchAll(db, sql: """
             WITH readings AS (
                 SELECT id, timestamp, value, sourceValue,
