@@ -144,7 +144,7 @@ struct FirstRunSetupView: View {
         case .model:
             Section("Local model") {
                 Text("Download a model for on-device Intake extraction and Weekly Reviews, or set it up later.")
-                NavigationLink("MLX Models") { ModelSettingsView() }
+                NavigationLink("On-Device Model") { ModelSettingsView() }
                     .accessibilityIdentifier("setup-model-settings")
             }
         }

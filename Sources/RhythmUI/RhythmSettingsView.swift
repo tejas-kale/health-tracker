@@ -45,7 +45,7 @@ struct RhythmSettingsView: View {
                 NavigationLink {
                     ModelSettingsView()
                 } label: {
-                    Label("MLX Models", systemImage: "cpu")
+                    Label("On-Device Model", systemImage: "cpu")
                 }
                 .accessibilityIdentifier("settings-mlx-models")
                 NavigationLink {
