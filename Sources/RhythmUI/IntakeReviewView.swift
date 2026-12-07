@@ -8,8 +8,10 @@ struct IntakeReviewView: View {
     let photoJPEG: Data?
     let selectedDish: Bool
     let onSaved: () -> Void
+    let title: String
 
     @State private var draft: Intake
+    @FocusState private var nameFocused: Bool
     @State private var slipContext = ""
     @State private var phase = 0
     @State private var showError = false
@@ -19,8 +21,10 @@ struct IntakeReviewView: View {
         review: IntakeComposerReview,
         photoJPEG: Data?,
         selectedDish: Bool,
+        title: String = "Review Intake",
         onSaved: @escaping () -> Void
     ) {
+        self.title = title
         self.store = store
         self.review = review
         self.photoJPEG = photoJPEG
@@ -37,7 +41,7 @@ struct IntakeReviewView: View {
                     IntakePhotoImage(jpegData: photoJPEG, width: 120, height: 92)
                 }
                 TextField("Dish name", text: $draft.label)
-                    .font(.title2.weight(.semibold))
+                    .focused($nameFocused)
                     .accessibilityIdentifier("review-dish-name")
                 DatePicker("Date and time", selection: $draft.occurredAt)
                 Picker("Intake kind", selection: $draft.kind) {
@@ -47,41 +51,29 @@ struct IntakeReviewView: View {
                 }
                 .pickerStyle(.segmented)
             }
-            Section("Habits") {
-                Toggle("Liquid Sugar or sweetener", isOn: $draft.liquidSugar)
-                    .toggleStyle(.button)
-                    .buttonBorderShape(.capsule)
-                if draft.kind == .beverage, phase >= 2, !draft.liquidSugar {
-                    Toggle("Breaks a fast", isOn: $draft.breaksFast)
-                        .toggleStyle(.button)
-                        .buttonBorderShape(.capsule)
-                }
-                if phase >= 3, draft.kind != .beverage { wholeFood }
-                if phase >= 4 { diversitySignals }
-                if phase < 4 {
-                    DisclosureGroup("More signals") {
-                        if phase < 3, draft.kind != .beverage { wholeFood }
-                        diversitySignals
-                    }
-                }
-            }
-            if slip || (review.confidence ?? 1) < 0.65 {
-                if let rationale = review.shortRationale, !rationale.isEmpty {
-                    Text(rationale)
-                        .lineLimit(1)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel(rationale)
-                }
+            IntakeSignalsSections(store: store, draft: $draft, phase: phase) {
+                if inferred { inferenceNote }
             }
             if slip {
-                TextField("Slip context (optional)", text: $slipContext)
+                Section("Slip context") {
+                    TextField("Context (optional)", text: $slipContext)
+                }
             }
         }
         .formStyle(.grouped)
-        .navigationTitle("Review Intake")
+        .navigationTitle(title)
+        #if os(macOS)
+        // macOS focuses the first field with its text selected, so one keystroke
+        // would replace the dish name. Start with nothing focused instead.
+        .task {
+            await Task.yield()
+            nameFocused = false
+        }
+        #endif
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        #else
+        .frame(minWidth: 470, minHeight: 520)
         #endif
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
@@ -105,17 +97,21 @@ struct IntakeReviewView: View {
         !draft.slipHabits(activePhase: phase).isEmpty
     }
 
-    private var wholeFood: some View {
-        Picker("Whole Food", selection: $draft.wholeFood) {
-            Text("Unspecified").tag(nil as Bool?)
-            Text("Whole Food").tag(Optional(true))
-            Text("Refined or ultra-processed").tag(Optional(false))
-        }
-    }
+    /// Extraction and enrichment set a confidence; Saved Dishes and plain drafts don't.
+    private var inferred: Bool { review.confidence != nil }
 
-    @ViewBuilder private var diversitySignals: some View {
-        FermentedServingToggle(isOn: $draft.fermentedServing)
-        PlantSpeciesEditor(store: store, plantSpecies: $draft.plantSpecies)
+    private var inferenceNote: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label("Inferred from your description · change anything that’s wrong", systemImage: "sparkles")
+            if let rationale = review.shortRationale?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !rationale.isEmpty {
+                Text(rationale)
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("inference-note")
     }
 
     private func save() {
