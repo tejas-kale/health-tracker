@@ -127,7 +127,7 @@ struct IntakeReviewView: View {
         do {
             try store.saveIntake(
                 intake,
-                photoJPEG: photoJPEG,
+                photoJPEG: intake.photoID == nil ? photoJPEG : nil,
                 rememberDish: selectedDish || !intake.hasSameSignals(as: review.intake)
             )
             onSaved()

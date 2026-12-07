@@ -82,11 +82,11 @@ extension HealthStore {
               let previousStart = calendar.date(byAdding: .day, value: -1, to: day.start),
               let lastDay = calendar.dateInterval(of: .day, for: interval.end) else { return [] }
         let end = lastDay.start == interval.end ? lastDay.start : lastDay.end
-        let intakes = try Intake.where {
-            $0.occurredAt >= previousStart && $0.occurredAt < end && $0.occurredAt <= asOf
-        }
-        .order { ($0.occurredAt, $0.id) }
-        .fetchAll(db)
+        let intakes = try fetchEffectiveIntakes(
+            in: DateInterval(start: previousStart, end: end),
+            through: asOf,
+            db: db
+        )
         let intakesByDay = Dictionary(grouping: intakes) { calendar.startOfDay(for: $0.occurredAt) }
         let checkIns = try fetchDailyCheckIns(
             in: DateInterval(start: day.start, end: end), calendar: calendar, db: db

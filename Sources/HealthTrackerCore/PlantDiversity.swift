@@ -69,9 +69,13 @@ extension HealthStore {
         let suggestions = (saved + recent).filter { seen.insert($0.id).inserted }.prefix(6)
 
         let day = calendar.dateInterval(of: .day, for: date) ?? DateInterval(start: date, duration: 0)
-        let fermentedServingToday = try Intake
-            .where { $0.fermentedServing && $0.occurredAt >= day.start && $0.occurredAt < day.end }
-            .fetchOne(db) != nil
+        let fermentedServingToday = try #sql("""
+            SELECT EXISTS(
+                SELECT 1 FROM "effectiveIntakes"
+                WHERE "fermentedServing" = 1 AND "occurredAt" >= \(day.start) AND "occurredAt" < \(day.end)
+            )
+            """, as: Bool.self)
+            .fetchOne(db) ?? false
         return PlantDiversity(
             week: week,
             logged: logged.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending },
@@ -89,7 +93,7 @@ extension HealthStore {
         try #sql("""
             WITH item_ids AS (
                 SELECT plant_species_source_id(ingredient.value) AS id, ingredient.value AS name, intake.occurredAt
-                FROM intakes AS intake
+                FROM effectiveIntakes AS intake
                 JOIN json_each(intake.plantSpecies) AS ingredient ON ingredient.type = 'text'
                 WHERE intake.occurredAt >= \(interval.start) AND intake.occurredAt < \(interval.end)
             )

@@ -74,6 +74,11 @@ private func enrichmentStore() throws -> (HealthStore, URL) {
     #expect(review.label == extraction.dishName)
     #expect(review.occurredAt.formatted(.iso8601) == intake.occurredAt.formatted(.iso8601))
     #expect(review.enrichmentRationale == extraction.shortRationale)
+    try store.saveIntake(review)
+    let confirmed = try #require(try store.intake(id: intake.id))
+    #expect(confirmed.enrichmentStatus == .confirmed)
+    #expect(confirmed.label == extraction.dishName)
+    #expect(confirmed.plantSpecies == review.plantSpecies)
 }
 
 @Test func pendingPhotoIntakeWaitsForItsAssetAndNeverRecreatesADeletedIntake() throws {
@@ -156,4 +161,91 @@ private struct SlowInference: HealthInferenceEngine {
     func generateWeeklyReview(_ request: WeeklyReviewInferenceRequest) async throws -> WeeklyReviewContent {
         throw HealthInferenceFailure.invalidResponse
     }
+}
+
+@Test(arguments: [true, false])
+func anOfflineEditWinsInEitherCloudArrivalOrder(proposalFirst: Bool) throws {
+    let (mac, macDirectory) = try enrichmentStore()
+    let (phone, phoneDirectory) = try enrichmentStore()
+    let (merged, mergedDirectory) = try enrichmentStore()
+    defer {
+        for directory in [macDirectory, phoneDirectory, mergedDirectory] {
+            try? FileManager.default.removeItem(at: directory)
+        }
+    }
+
+    let original = IntakeCapture(text: "Lunch").pendingDraft()
+    try mac.saveIntake(original)
+    let seed = try #require(try mac.intake(id: original.id))
+    try phone.saveIntake(seed)
+    try merged.saveIntake(seed)
+    let job = try #require(try mac.claimIntakeEnrichment())
+    var corrected = seed
+    corrected.label = "My correction"
+    corrected.wholeFood = true
+    corrected.plantSpecies = ["Spinach"]
+    try phone.saveIntake(corrected)
+
+    #expect(try mac.completeIntakeEnrichment(job, applying: extraction))
+    let id = original.id.uuidString.lowercased()
+    let progress = try mac.database.read { db in
+        try String.fetchOne(db, sql: #"SELECT "enrichmentProgress" FROM "intakes" WHERE "id" = ?"#, arguments: [id])
+    }
+    let rawLabels = try mac.database.read { db in
+        try String.fetchOne(db, sql: #"SELECT "label" FROM "intakes" WHERE "id" = ?"#, arguments: [id])
+    }
+    #expect(rawLabels == "Lunch")
+
+    let editRevision = try phone.database.read { db in
+        try String.fetchOne(db, sql: #"SELECT "editRevision" FROM "intakes" WHERE "id" = ?"#, arguments: [id])
+    }
+    #expect(editRevision != nil)
+
+    func deliverProposal() throws {
+        try merged.database.write { db in
+            try db.execute(sql: #"UPDATE "intakes" SET "enrichmentProgress" = ? WHERE "id" = ?"#, arguments: [progress, id])
+        }
+    }
+
+    func deliverManualEdit() throws {
+        try merged.database.write { db in
+            try db.execute(sql: """
+                UPDATE "intakes" SET "label" = 'My correction', "wholeFood" = 1,
+                  "plantSpecies" = '["Spinach"]', "editRevision" = ?
+                WHERE "id" = ?
+                """, arguments: [editRevision, id])
+        }
+    }
+
+    if proposalFirst {
+        try deliverProposal()
+        #expect(try merged.intake(id: original.id)?.label == extraction.dishName)
+        #expect(try merged.plantDiversity(on: original.occurredAt).logged.map(\.name) == ["Lentil"])
+        try deliverManualEdit()
+    } else {
+        try deliverManualEdit()
+        try deliverProposal()
+    }
+
+    let effective = try #require(try merged.intake(id: original.id))
+    #expect(effective.label == "My correction")
+    #expect(effective.wholeFood == true)
+    #expect(effective.enrichmentStatus == .confirmed)
+    #expect(try merged.plantDiversity(on: original.occurredAt).logged.map(\.name) == ["Spinach"])
+}
+
+@Test func reanalyzingUsesTheNewRequestEvenIfTheOlderProposalStillExists() throws {
+    let (store, directory) = try enrichmentStore()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let intake = IntakeCapture(text: "Lunch").pendingDraft()
+    try store.saveIntake(intake)
+
+    let old = try #require(try store.claimIntakeEnrichment())
+    #expect(try store.completeIntakeEnrichment(old, applying: extraction))
+    try store.requestIntakeEnrichment(id: intake.id)
+    let pending = try #require(try store.intake(id: intake.id))
+    #expect(pending.enrichmentStatus == .pending)
+    #expect(pending.label == "Lunch")
+    #expect(try store.completeIntakeEnrichment(old, applying: extraction) == false)
+    #expect(try store.claimIntakeEnrichment() != nil)
 }

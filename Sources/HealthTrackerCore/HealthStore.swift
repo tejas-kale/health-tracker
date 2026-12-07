@@ -47,6 +47,7 @@ public final class HealthStore: Sendable {
         Self.registerSavedDishMigration(in: &migrator)
         Self.registerDietaryProfileMigration(in: &migrator)
         Self.registerIntakeEnrichmentMigration(in: &migrator)
+        Self.registerEffectiveIntakeMigration(in: &migrator)
         try migrator.migrate(database)
 
         if let cloudKitContainer {

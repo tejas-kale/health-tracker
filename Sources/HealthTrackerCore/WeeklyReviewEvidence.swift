@@ -14,9 +14,7 @@ extension HealthStore {
             let statesOfMind = try StateOfMind
                 .where { $0.timestamp.gte(week.start) && $0.timestamp.lt(week.end) }
                 .order { $0.timestamp }.fetchAll(db)
-            let intakes = try Intake
-                .where { $0.occurredAt.gte(week.start) && $0.occurredAt.lt(week.end) }
-                .order { $0.occurredAt }.fetchAll(db)
+            let intakes = try Self.fetchEffectiveIntakes(in: week.interval, db: db)
             let phase = try PhaseTransition
                 .where { $0.occurredAt.lt(week.end) }
                 .order { ($0.occurredAt.desc(), $0.id.desc()) }.fetchOne(db)
