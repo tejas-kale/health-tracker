@@ -12,7 +12,18 @@ public struct HealthModelStatus: Equatable, Sendable {
     public let isDownloading: Bool
     public let isGenerating: Bool
     public let storageBytes: Int64
+    public let partialBytes: Int64
+    public let expectedTotalBytes: Int64
     public let isInferenceSupported: Bool
+
+    public var hasPartialDownload: Bool {
+        !isDownloaded && (partialBytes > 0 || expectedTotalBytes > 0)
+    }
+
+    public var partialFraction: Double? {
+        guard expectedTotalBytes > 0 else { return nil }
+        return min(1, max(0, Double(partialBytes) / Double(expectedTotalBytes)))
+    }
 }
 
 public struct HealthModelDiagnostic: Equatable, Sendable {
@@ -28,11 +39,14 @@ public actor HealthModelManager: HealthInferenceEngine {
     private static let logger = Logger(subsystem: "com.tejaskale.rhythm", category: "Inference")
     private let storage = ModelStorage(supportDirectory: nil)
     private let backend = LocalMLXModel()
-    private var downloadInProgress = false
+    private var activeDownload: Task<Void, any Error>?
+    private var currentDownloadProgress: ModelDownloadProgress?
     private var activeGeneration: Task<ModelGenerationResult, any Error>?
     private var idleTask: Task<Void, Never>?
     private var applicationIsInBackground = false
     private var repository: HealthModelRepository
+
+    private var downloadInProgress: Bool { activeDownload != nil }
 
     private init() {
         repository = UserDefaults.standard.string(forKey: Self.repositoryPreference)
@@ -41,14 +55,24 @@ public actor HealthModelManager: HealthInferenceEngine {
 
     public func status() -> HealthModelStatus {
         let directory = try? storage.directory(for: repository)
+        let downloaded = directory.map(storage.isDownloaded(at:)) ?? false
+        let partial = downloaded ? nil : storage.partialDownloadInfo(for: repository)
+        let partialBytes = currentDownloadProgress?.downloadedBytes ?? partial?.downloadedBytes ?? 0
+        let expectedTotalBytes = currentDownloadProgress?.totalBytes ?? partial?.totalBytes ?? 0
         return HealthModelStatus(
             repository: repository,
-            isDownloaded: directory.map(storage.isDownloaded(at:)) ?? false,
+            isDownloaded: downloaded,
             isDownloading: downloadInProgress,
             isGenerating: activeGeneration != nil,
             storageBytes: directory.map(storage.byteCount(at:)) ?? 0,
+            partialBytes: downloaded ? 0 : partialBytes,
+            expectedTotalBytes: downloaded ? 0 : expectedTotalBytes,
             isInferenceSupported: Self.platformSupports(repository)
         )
+    }
+
+    public func downloadProgress() -> ModelDownloadProgress? {
+        currentDownloadProgress
     }
 
     public func setRepository(_ value: String) async throws {
@@ -59,6 +83,7 @@ public actor HealthModelManager: HealthInferenceEngine {
         guard !downloadInProgress, activeGeneration == nil else { throw HealthInferenceFailure.busy }
         repository = newRepository
         UserDefaults.standard.set(newRepository.rawValue, forKey: Self.repositoryPreference)
+        currentDownloadProgress = nil
         await unload()
         postReadinessChange()
     }
@@ -72,16 +97,54 @@ public actor HealthModelManager: HealthInferenceEngine {
         try ModelToken.read() != nil
     }
 
-    public func downloadModel(progress: @escaping @MainActor @Sendable (Double) -> Void) async throws {
+    public func downloadModel(progress: @escaping @MainActor @Sendable (ModelDownloadProgress) -> Void) async throws {
         try requireSupportedPlatform()
-        guard !downloadInProgress else { throw HealthInferenceFailure.busy }
-        downloadInProgress = true
+        guard activeDownload == nil else { throw HealthInferenceFailure.busy }
+        let repo = repository
+        let token = try ModelToken.read()
+        let task = Task { [storage] in
+            try await storage.download(repository: repo, bearerToken: token) { update in
+                progress(update)
+                Task { await HealthModelManager.shared.recordDownloadProgress(update) }
+            }
+        }
+        activeDownload = task
         postReadinessChange()
         defer {
-            downloadInProgress = false
+            activeDownload = nil
+            currentDownloadProgress = nil
             postReadinessChange()
         }
-        try await storage.download(repository: repository, bearerToken: ModelToken.read(), progress: progress)
+        try await withTaskCancellationHandler {
+            try await task.value
+        } onCancel: {
+            task.cancel()
+        }
+    }
+
+    public func pauseDownload() {
+        activeDownload?.cancel()
+    }
+
+    public func discardPartialDownload() throws {
+        guard !downloadInProgress else { throw HealthInferenceFailure.busy }
+        try storage.discardPartialDownload(for: repository)
+        currentDownloadProgress = nil
+        postReadinessChange()
+    }
+
+    public func deleteDownloadedModel() async throws {
+        guard !downloadInProgress, activeGeneration == nil else { throw HealthInferenceFailure.busy }
+        await unload()
+        try storage.deleteDownloadedModel(for: repository)
+        currentDownloadProgress = nil
+        postReadinessChange()
+    }
+
+    private func recordDownloadProgress(_ progress: ModelDownloadProgress) {
+        if activeDownload != nil {
+            currentDownloadProgress = progress
+        }
     }
 
     public func extractIntake(_ request: IntakeInferenceRequest) async throws -> IntakeExtraction {
