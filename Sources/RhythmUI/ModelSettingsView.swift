@@ -32,7 +32,9 @@ public struct ModelSettingsView: View {
             tokenSection
         }
         .formStyle(.grouped)
+        #if os(iOS)
         .navigationTitle("On-Device Model")
+        #endif
         .alert("Model settings", isPresented: $showingError) {
             Button("OK", role: .cancel) {}
         } message: {

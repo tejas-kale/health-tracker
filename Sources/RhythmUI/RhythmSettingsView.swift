@@ -2,6 +2,34 @@ import Foundation
 import RhythmCore
 import SwiftUI
 
+#if os(macOS)
+struct MacSettingsView: View {
+    let store: HealthStore
+
+    var body: some View {
+        TabView {
+            Tab("Program", systemImage: "calendar") {
+                ProgramSettingsView(store: store)
+            }
+            Tab("Dietary Profile", systemImage: "leaf") {
+                DietaryProfileSettingsView(store: store)
+            }
+            Tab("Measurements", systemImage: "ruler") {
+                MeasurementSettingsDestination(store: store)
+            }
+            Tab("Model", systemImage: "cpu") {
+                ModelSettingsView()
+            }
+            Tab("Data & Backup", systemImage: "externaldrive") {
+                DataBackupSettingsView(store: store)
+            }
+        }
+        .frame(minWidth: 500, idealWidth: 540, minHeight: 440, idealHeight: 520)
+    }
+}
+#endif
+
+#if os(iOS)
 struct RhythmSettingsView: View {
     let store: HealthStore
 
@@ -60,6 +88,7 @@ struct RhythmSettingsView: View {
         .navigationTitle("Settings")
     }
 }
+#endif
 
 private struct ProgramSettingsView: View {
     @Environment(\.calendar) private var calendar
@@ -94,7 +123,9 @@ private struct ProgramSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        #if os(iOS)
         .navigationTitle("Program")
+        #endif
         .task {
             do {
                 for try await _ in store.programUpdates() {
@@ -142,7 +173,9 @@ private struct DietaryProfileSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        #if os(iOS)
         .navigationTitle("Dietary Profile")
+        #endif
         .task {
             do {
                 for try await profile in store.dietaryProfileUpdates() {
@@ -175,7 +208,7 @@ private struct MeasurementSettingsDestination: View {
     var body: some View {
         Group {
             if let settings {
-                MetricSettingsForm(store: store, settings: settings)
+                MeasurementSettingsForm(store: store, settings: settings)
             } else if unavailable {
                 ContentUnavailableView("Measurements unavailable", systemImage: "ruler")
             } else {
@@ -185,6 +218,79 @@ private struct MeasurementSettingsDestination: View {
         .task {
             do { settings = try store.metricSettings() }
             catch { unavailable = true }
+        }
+    }
+}
+
+private struct MeasurementSettingsForm: View {
+    let store: HealthStore
+    @State private var saved: MetricSettings
+    @State private var draft: MetricSettings
+    @State private var heightText: String
+    @State private var failure: String?
+
+    init(store: HealthStore, settings: MetricSettings) {
+        self.store = store
+        _saved = State(initialValue: settings)
+        _draft = State(initialValue: settings)
+        _heightText = State(initialValue: HeightAndUnitsFields.displayHeight(settings))
+    }
+
+    var body: some View {
+        Form {
+            Section("Body Measurements") {
+                HeightAndUnitsFields(unit: $draft.unit, heightText: $heightText)
+            }
+            Section("Movement targets") {
+                Stepper(value: $draft.dailyStepTarget, in: 100...100_000, step: 100) {
+                    LabeledContent("Daily steps", value: draft.dailyStepTarget.formatted())
+                }
+                Stepper(value: $draft.weeklyWorkoutTarget, in: 1...99) {
+                    LabeledContent("Weekly workouts", value: draft.weeklyWorkoutTarget.formatted())
+                }
+            }
+            Section {
+                Button("Save Measurements", action: save)
+                    .disabled(!canSave || !hasChanges)
+            }
+            if let failure {
+                Text(failure).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        #if os(iOS)
+        .navigationTitle("Measurements & Movement")
+        #endif
+    }
+
+    private var pendingSettings: MetricSettings {
+        var updated = draft
+        updated.heightCm = HeightAndUnitsFields.metricHeight(heightText, unit: draft.unit)
+        return updated
+    }
+
+    private var canSave: Bool {
+        HeightAndUnitsFields.isValid(heightText)
+    }
+
+    private var hasChanges: Bool {
+        let updated = pendingSettings
+        return updated.unit != saved.unit
+            || updated.heightCm != saved.heightCm
+            || updated.dailyStepTarget != saved.dailyStepTarget
+            || updated.weeklyWorkoutTarget != saved.weeklyWorkoutTarget
+    }
+
+    private func save() {
+        let updated = pendingSettings
+        do {
+            try store.saveMetricSettings(updated)
+            saved = updated
+            draft = updated
+            heightText = HeightAndUnitsFields.displayHeight(updated)
+            failure = nil
+        } catch {
+            failure = "Couldn’t save. \(error.localizedDescription)"
         }
     }
 }
