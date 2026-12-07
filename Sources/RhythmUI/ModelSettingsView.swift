@@ -27,13 +27,20 @@ public struct ModelSettingsView: View {
 
     public var body: some View {
         Form {
-            modelSection
-            repositorySection
-            tokenSection
+            Section {
+                modelRow
+                if let status {
+                    tokenRow
+                    advancedSettings(status)
+                }
+            }
         }
         .formStyle(.grouped)
         #if os(iOS)
         .navigationTitle("On-Device Model")
+        #else
+        .contentMargins(.horizontal, 16, for: .scrollContent)
+        .contentMargins(.vertical, 8, for: .scrollContent)
         #endif
         .alert("Model settings", isPresented: $showingError) {
             Button("OK", role: .cancel) {}
@@ -45,7 +52,7 @@ public struct ModelSettingsView: View {
             isPresented: $confirmingDeleteModel,
             titleVisibility: .visible
         ) {
-            Button("Delete download", role: .destructive, action: deleteModel)
+            Button("Delete Download", role: .destructive, action: deleteModel)
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("You can download the model again later.")
@@ -67,131 +74,211 @@ public struct ModelSettingsView: View {
         }
     }
 
-    private var modelSection: some View {
-        Section {
-            if let status {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(displayName(for: status.repository))
-                        .font(.headline)
-                    if !status.isInferenceSupported {
-                        Text(unsupportedMessage)
-                            .foregroundStyle(.secondary)
-                    } else if status.isDownloaded {
-                        Text("Downloaded · \(formatBytes(status.storageBytes))")
-                            .foregroundStyle(.secondary)
-                    } else if !transferInProgress, !status.hasPartialDownload {
-                        Text("Not downloaded")
-                            .foregroundStyle(.secondary)
+    @ViewBuilder
+    private var modelRow: some View {
+        if let status {
+            VStack(alignment: .leading, spacing: 10) {
+                settingsRow {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(displayName(for: status.repository))
+                            .font(.headline)
+                            .accessibilityAddTraits(.isHeader)
+                        if !status.isInferenceSupported {
+                            Text(unsupportedMessage)
+                                .foregroundStyle(.secondary)
+                        } else if status.isDownloaded {
+                            Text("Downloaded · \(formatBytes(status.storageBytes))")
+                                .foregroundStyle(.secondary)
+                        } else if !transferInProgress, !status.hasPartialDownload {
+                            Text("Not downloaded")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                } actions: {
+                    if transferInProgress {
+                        primaryButton("Pause", action: pauseDownload)
+                            .accessibilityLabel("Pause Download")
+                    } else if status.isInferenceSupported {
+                        if status.isDownloaded {
+                            primaryButton("Test Model", action: runDiagnostic)
+                                .accessibilityIdentifier("model-diagnostic")
+                                .disabled(isDiagnosing)
+                        } else if status.hasPartialDownload {
+                            primaryButton("Resume", action: download)
+                                .accessibilityLabel("Resume Download")
+                        } else {
+                            primaryButton("Download", action: download)
+                                .accessibilityLabel("Download Model")
+                        }
                     }
                 }
 
                 if transferInProgress {
                     downloadProgressRow
-                    Button("Pause download", action: pauseDownload)
                 } else if status.isDownloaded {
                     if status.isInferenceSupported {
-                        diagnosticRows
+                        diagnosticDetails
                     }
-                    Button("Delete download…", role: .destructive) {
-                        confirmingDeleteModel = true
-                    }
-                    .disabled(isDiagnosing)
                 } else if status.hasPartialDownload {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 4) {
                         if let fraction = status.partialFraction {
                             ProgressView(value: fraction) { Text("Download paused") }
                         } else {
                             Text("Download paused")
                         }
                         Text(partialDownloadMeta(for: status))
-                            .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
-                    if status.isInferenceSupported {
-                        Button("Resume download", action: download)
-                    }
-                    Button("Discard partial download", role: .destructive, action: discardPartial)
-                } else if status.isInferenceSupported {
-                    Button("Download model", action: download)
                 }
-            } else {
-                ProgressView("Checking local model…")
             }
+        } else {
+            ProgressView("Checking local model…")
         }
     }
 
-    private var repositorySection: some View {
-        Section("Model repository") {
+    private func advancedSettings(_ status: HealthModelStatus) -> some View {
+        DisclosureGroup("Advanced") {
+            VStack(alignment: .leading, spacing: 10) {
+                repositoryRow(status)
+
+                Group {
+                    if status.isDownloaded {
+                        Button("Delete Download…", role: .destructive) {
+                            confirmingDeleteModel = true
+                        }
+                        .disabled(transferInProgress || isDiagnosing)
+                    } else if status.hasPartialDownload {
+                        Button("Discard Partial Download", role: .destructive, action: discardPartial)
+                            .disabled(transferInProgress)
+                    }
+                }
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .padding(.top, 6)
+        }
+    }
+
+    private func repositoryRow(_ status: HealthModelStatus) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
             if isEditingRepository {
-                TextField("Repository ID", text: $repository, prompt: Text("owner/model"))
+                TextField("Model repository", text: $repository, prompt: Text("owner/model"))
+                    .textFieldStyle(.roundedBorder)
                     #if os(iOS)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                     #endif
                     .accessibilityIdentifier("model-repository")
 
-                if repository != HealthModelRepository.platformDefault.rawValue {
-                    Button("Use default repository") {
-                        repository = HealthModelRepository.platformDefault.rawValue
+                settingsRow {
+                    if repository != HealthModelRepository.platformDefault.rawValue {
+                        Button("Use Default") {
+                            repository = HealthModelRepository.platformDefault.rawValue
+                        }
+                        .accessibilityLabel("Use Default Repository")
                     }
+                } actions: {
+                    Button("Cancel") {
+                        repository = status.repository.rawValue
+                        isEditingRepository = false
+                    }
+                    Button("Save", action: saveRepository)
+                        .accessibilityLabel("Save Repository")
+                        .disabled(trimmedRepository == status.repository.rawValue || trimmedRepository.isEmpty || transferInProgress || isDiagnosing)
                 }
-
-                Button("Save repository", action: saveRepository)
-                    .disabled(trimmedRepository == status?.repository.rawValue || trimmedRepository.isEmpty || transferInProgress || isDiagnosing)
-
-                Button("Cancel") {
-                    repository = status?.repository.rawValue ?? ""
-                    isEditingRepository = false
+                .buttonStyle(.bordered)
+            } else {
+                settingsRow {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Model repository")
+                        Text(status.repository.rawValue)
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
+                } actions: {
+                    Button("Change…") {
+                        repository = status.repository.rawValue
+                        isEditingRepository = true
+                    }
+                    .accessibilityLabel("Change Repository")
+                    .disabled(transferInProgress || isDiagnosing)
                 }
-            } else if let status {
-                Text(status.repository.rawValue)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                Button("Change repository…") {
-                    repository = status.repository.rawValue
-                    isEditingRepository = true
-                }
-                .disabled(transferInProgress || isDiagnosing)
             }
         }
     }
 
-    private var tokenSection: some View {
-        Section {
+    private var tokenRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
             if isEditingToken {
-                SecureField(hasToken ? "New access token" : "Access token", text: $token)
+                SecureField(hasToken ? "New Hugging Face token" : "Hugging Face token", text: $token)
+                    .textFieldStyle(.roundedBorder)
                     .accessibilityIdentifier("model-token")
 
-                Button("Save token") { setToken(token) }
-                    .disabled(transferInProgress || token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-
-                Button("Cancel") {
-                    token = ""
-                    isEditingToken = false
-                }
-            } else {
-                if hasToken {
-                    Text("Token saved")
+                if !hasToken {
+                    Text("Private or gated repositories require an access token.")
                         .foregroundStyle(.secondary)
                 }
 
-                Button(hasToken ? "Replace token…" : "Add token…") {
-                    isEditingToken = true
+                settingsRow {
+                    if hasToken {
+                        Button("Remove Token", role: .destructive) { setToken(nil) }
+                            .disabled(transferInProgress)
+                    }
+                } actions: {
+                    Button("Cancel") {
+                        token = ""
+                        isEditingToken = false
+                    }
+                    Button("Save") { setToken(token) }
+                        .accessibilityLabel("Save Token")
+                        .disabled(transferInProgress || token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-                .disabled(transferInProgress)
+                .buttonStyle(.bordered)
+            } else {
+                settingsRow {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Hugging Face access")
+                        Text(hasToken ? "Token saved" : "No token saved")
+                            .foregroundStyle(.secondary)
+                    }
+                } actions: {
+                    primaryButton(hasToken ? "Edit Token…" : "Add Token…") {
+                        isEditingToken = true
+                    }
+                    .disabled(transferInProgress)
+                }
+            }
+        }
+    }
 
-                if hasToken {
-                    Button("Remove token", role: .destructive) { setToken(nil) }
-                        .disabled(transferInProgress)
-                }
+    private func primaryButton(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                #if os(macOS)
+                .frame(minWidth: 100)
+                #endif
+        }
+    }
+
+    private func settingsRow<Content: View, Actions: View>(
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder actions: () -> Actions
+    ) -> some View {
+        let details = content()
+        let controls = HStack(spacing: 8, content: actions)
+            .buttonStyle(.bordered)
+            .fixedSize(horizontal: true, vertical: false)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) {
+                details
+                Spacer(minLength: 12)
+                controls
             }
-        } header: {
-            Text("Hugging Face access")
-        } footer: {
-            if !hasToken {
-                Text("Private or gated repositories require an access token.")
+            VStack(alignment: .leading, spacing: 8) {
+                details
+                controls
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -209,15 +296,10 @@ public struct ModelSettingsView: View {
     }
 
     @ViewBuilder
-    private var diagnosticRows: some View {
+    private var diagnosticDetails: some View {
         if isDiagnosing {
             ProgressView("Testing model…")
-        } else {
-            Button("Test model", action: runDiagnostic)
-                .accessibilityIdentifier("model-diagnostic")
-        }
-
-        if let diagnostic {
+        } else if let diagnostic {
             Text("Model test passed")
             LabeledContent("Time to first token") {
                 Text("\(diagnostic.firstTokenSeconds, format: .number.precision(.fractionLength(2))) s")
