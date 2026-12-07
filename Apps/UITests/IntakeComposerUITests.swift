@@ -2,6 +2,29 @@ import XCTest
 
 final class IntakeComposerUITests: XCTestCase {
     @MainActor
+    func testCaptureKeepsActionsNearDescription() {
+        let app = XCUIApplication()
+        app.launchEnvironment["RHYTHM_LOCAL_ONLY"] = "1"
+        app.launchEnvironment["RHYTHM_TEST_STORE"] = UUID().uuidString
+        app.launchEnvironment["RHYTHM_SKIP_SETUP"] = "1"
+        app.launch()
+
+        let log = app.buttons["log-intake"]
+        XCTAssertTrue(log.waitForExistence(timeout: 10))
+        log.tap()
+
+        let description = app.descendants(matching: .any)["capture-description"].firstMatch
+        let continueButton = app.buttons["continue-intake"]
+        XCTAssertTrue(description.waitForExistence(timeout: 5))
+        XCTAssertTrue(continueButton.exists)
+        XCTAssertLessThan(continueButton.frame.minY - description.frame.maxY, 60)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Compact Log Intake"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+
+    @MainActor
     func testRememberedDishOpensReviewAndSaveForMacLogsPendingIntake() {
         let app = XCUIApplication()
         app.launchEnvironment["RHYTHM_LOCAL_ONLY"] = "1"
