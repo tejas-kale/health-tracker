@@ -73,12 +73,8 @@ struct IntakeTimeline: View {
         }
         .sheet(item: $selection) { intake in
             NavigationStack {
-                if intake.enrichmentStatus == .needsReview {
-                    IntakeEnrichmentReviewSheet(store: store, intake: intake) {
-                        selection = nil
-                    }
-                } else {
-                    ManualIntakeView(store: store, intake: intake)
+                IntakeEditSheet(store: store, intake: intake) {
+                    selection = nil
                 }
             }
         }
@@ -178,10 +174,12 @@ private struct TimelineIntakePhoto: View {
     }
 }
 
-private struct IntakeEnrichmentReviewSheet: View {
+/// Reviewing an extracted Intake and editing a confirmed one share the Review screen.
+private struct IntakeEditSheet: View {
     let store: HealthStore
     let intake: Intake
     let onSaved: () -> Void
+    @Environment(\.dismiss) private var dismiss
     @State private var photo: Data?
     @State private var confirmDelete = false
     @State private var deleteFailed = false
@@ -196,11 +194,17 @@ private struct IntakeEnrichmentReviewSheet: View {
             ),
             photoJPEG: photo,
             selectedDish: false,
+            title: intake.enrichmentStatus == .needsReview ? "Review Intake" : "Edit Intake",
             onSaved: onSaved
         )
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Delete Intake", role: .destructive) { confirmDelete = true }
+                Button("Cancel") { dismiss() }
+                    .accessibilityIdentifier("close-edit")
+            }
+            ToolbarItem(placement: .destructiveAction) {
+                Button("Delete", role: .destructive) { confirmDelete = true }
+                    .foregroundStyle(.red)
                     .accessibilityIdentifier("delete-intake")
             }
         }
@@ -223,8 +227,5 @@ private struct IntakeEnrichmentReviewSheet: View {
                 photo = try? store.intakePhoto(id: id)?.jpegData
             }
         }
-        #if os(macOS)
-        .frame(minWidth: 450, minHeight: 420)
-        #endif
     }
 }

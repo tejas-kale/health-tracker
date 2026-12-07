@@ -52,12 +52,14 @@ struct IntakeComposer: View {
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
                 #endif
+                #if os(iOS)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Cancel") { dismiss() }
                             .accessibilityIdentifier("close-log")
                     }
                 }
+                #endif
                 .navigationDestination(for: Route.self) { route in
                     switch route.destination {
                     case .manual(let capture):
@@ -78,9 +80,6 @@ struct IntakeComposer: View {
                     }
                 }
         }
-        #if os(macOS)
-        .frame(minWidth: 470, minHeight: 360)
-        #endif
         .task {
             do {
                 recentDishes = try store.recentSavedDishes()
@@ -95,8 +94,8 @@ struct IntakeComposer: View {
     }
 
     private var captureView: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top, spacing: 10) {
                     TextField("What did you have?", text: $text, axis: .vertical)
                         .lineLimit(1...4)
@@ -142,29 +141,28 @@ struct IntakeComposer: View {
                         .foregroundStyle(.secondary)
                 }
                 if extractionTask != nil {
-                    ProgressView("Analyzing Intake")
+                    HStack(spacing: 8) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Analysing…")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            #if os(iOS)
+            Spacer(minLength: 0)
+            #endif
+            Divider()
+            buttonRow
+                .padding()
         }
-        .safeAreaInset(edge: .bottom) {
-            HStack(spacing: 12) {
-                Button("Manual", action: openManual)
-                    .buttonStyle(.borderless)
-                    .accessibilityIdentifier("manual-intake")
-                Button("Save for Mac", action: saveForMac)
-                    .buttonStyle(.borderless)
-                    .disabled(!canSave)
-                    .accessibilityIdentifier("defer-intake")
-                Spacer(minLength: 4)
-                Button("Continue", action: continueToReview)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!canSave || extractionTask != nil)
-                    .accessibilityIdentifier("continue-intake")
-            }
-            .padding()
-            .background(.bar)
-        }
+        #if os(macOS)
+        .frame(width: 470)
+        .fixedSize(horizontal: false, vertical: true)
+        #endif
         #if os(iOS)
         .confirmationDialog("Add a plate photo", isPresented: $showPhotoOptions) {
             Button("Take Photo") { showCamera = true }
@@ -219,6 +217,30 @@ struct IntakeComposer: View {
             }
         }
         #endif
+    }
+
+    /// Every action in one row: alternatives on the left, Cancel and Continue on the right.
+    private var buttonRow: some View {
+        HStack(spacing: 12) {
+            Button("Manual", action: openManual)
+                .accessibilityIdentifier("manual-intake")
+            #if os(iOS)
+            Button("Save for Mac", action: saveForMac)
+                .disabled(!canSave)
+                .accessibilityIdentifier("defer-intake")
+            #endif
+            Spacer(minLength: 4)
+            #if os(macOS)
+            Button("Cancel", role: .cancel) { dismiss() }
+                .keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier("close-log")
+            #endif
+            Button("Continue", action: continueToReview)
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(!canSave || extractionTask != nil)
+                .accessibilityIdentifier("continue-intake")
+        }
     }
 
     private var recentDishButtons: some View {
@@ -303,7 +325,11 @@ struct IntakeComposer: View {
             } catch {
                 guard !Task.isCancelled else { return }
                 extractionTask = nil
+                #if os(iOS)
                 extractionMessage = "Automatic extraction is unavailable. Use Manual or Save for Mac."
+                #else
+                extractionMessage = "Automatic extraction is unavailable. Use Manual."
+                #endif
             }
         }
     }

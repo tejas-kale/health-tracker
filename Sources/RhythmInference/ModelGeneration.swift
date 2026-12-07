@@ -30,7 +30,7 @@ struct ModelGeneration: Sendable {
             // MLX grammar constraints still apply on OS versions before FoundationModels.
             return switch self {
             case .intake:
-                #"{"type":"object","additionalProperties":false,"required":["dishName","intakeKind","liquidSugar","wholeFood","fermentedServing","canonicalPlantSpecies","unlistedPlants","confidence"],"properties":{"dishName":{"type":"string"},"intakeKind":{"type":"string","enum":["Meal","Snack","Beverage"]},"timestampHint":{"type":"string"},"liquidSugar":{"type":"boolean"},"wholeFood":{"type":"boolean"},"fermentedServing":{"type":"boolean"},"canonicalPlantSpecies":{"type":"array","items":{"type":"string"}},"unlistedPlants":{"type":"array","items":{"type":"string"}},"confidence":{"type":"number","minimum":0,"maximum":1},"shortRationale":{"type":"string"}}}"#
+                #"{"type":"object","additionalProperties":false,"required":["dishName","intakeKind","liquidSugar","wholeFood","fermentedServing","canonicalPlantSpecies","unlistedPlants","confidence","shortRationale"],"properties":{"dishName":{"type":"string"},"intakeKind":{"type":"string","enum":["Meal","Snack","Beverage"]},"timestampHint":{"type":"string"},"liquidSugar":{"type":"boolean"},"wholeFood":{"type":"boolean"},"fermentedServing":{"type":"boolean"},"canonicalPlantSpecies":{"type":"array","items":{"type":"string"}},"unlistedPlants":{"type":"array","items":{"type":"string"}},"confidence":{"type":"number","minimum":0,"maximum":1},"shortRationale":{"type":"string"}}}"#
             case .review:
                 #"{"type":"object","additionalProperties":false,"required":["headline","highlights","slipReflection","nextWeekFocus","phaseReadinessNote"],"properties":{"headline":{"type":"string"},"highlights":{"type":"array","items":{"type":"string"}},"slipReflection":{"type":"string"},"nextWeekFocus":{"type":"string"},"phaseReadinessNote":{"type":"string"}}}"#
             case .diagnostic:
@@ -66,7 +66,7 @@ private struct GeneratedIntake {
     let canonicalPlantSpecies: [String]
     let unlistedPlants: [String]
     @Guide(.range(0.0...1.0)) let confidence: Double
-    let shortRationale: String?
+    let shortRationale: String
 }
 
 @available(iOS 26, macOS 26, *)

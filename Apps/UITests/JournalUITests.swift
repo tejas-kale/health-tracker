@@ -56,9 +56,10 @@ final class JournalUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
-        XCTAssertTrue(label.waitForExistence(timeout: 5))
-        label.tap()
-        label.typeText(" and rice")
+        let name = app.textFields["review-dish-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText(" and rice")
         app.buttons["save-intake"].tap()
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertTrue(row.label.contains("Dal and rice"))

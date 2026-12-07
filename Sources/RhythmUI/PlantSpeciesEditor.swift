@@ -14,6 +14,10 @@ struct PlantSpeciesEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            LabeledContent("Plant Species") {
+                Text(selection.count, format: .number)
+                    .foregroundStyle(.secondary)
+            }
             if !selection.isEmpty {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 8)], alignment: .leading) {
                     ForEach(selection) { plant in
@@ -107,10 +111,10 @@ struct FermentedServingToggle: View {
     @Binding var isOn: Bool
 
     var body: some View {
-        Toggle("Fermented Serving", isOn: $isOn)
-            .accessibilityHint("For live, raw, unsweetened fermented food")
-        Text("Count live, raw, unsweetened foods such as plain dahi or kefir. Cooked ferments and sourdough still count toward Plant Species.")
-            .font(.caption)
-            .foregroundStyle(.secondary)
+        Toggle(isOn: $isOn) {
+            Text("Fermented Serving")
+            Text("Live, raw, unsweetened, such as plain dahi or kefir")
+        }
+        .accessibilityHint("Cooked ferments and sourdough still count toward Plant Species")
     }
 }
