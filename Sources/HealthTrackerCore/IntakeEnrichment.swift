@@ -27,50 +27,49 @@ extension HealthStore {
     }
 
     public func intake(id: UUID) throws -> Intake? {
-        try database.read { try Intake.find(id).fetchOne($0) }
+        try database.read { db in
+            try #sql("""
+                SELECT * FROM "effectiveIntakes" WHERE "id" = \(id)
+                """, as: Intake.self)
+                .fetchOne(db)
+        }
     }
 
     public func requestIntakeEnrichment(id: UUID, on date: Date = Date()) throws {
         try database.write { db in
-            guard var intake = try Intake.find(id).fetchOne(db) else { return }
-            intake.captureText = intake.captureText ?? intake.label
-            intake.enrichmentStatus = .pending
-            intake.enrichmentQueuedAt = max(date, intake.userEditedAt ?? date)
-            intake.enrichmentAttempts = 0
-            intake.enrichmentConfidence = nil
-            intake.enrichmentRationale = nil
-            intake.clearEnrichmentClaim()
-            try Intake.upsert { intake }.execute(db)
+            guard let intake = try Intake.find(id).fetchOne(db) else { return }
+            let request = IntakeEnrichmentRequest(editRevision: intake.editRevision)
+            let currentDescription = intake.captureText ?? intake.label
+            let captureText = intake.editRevision != nil ? intake.label : currentDescription
+            try Intake.find(id).update {
+                $0.enrichmentRequest = #bind(request, as: IntakeEnrichmentRequest?.JSONRepresentation.self)
+                $0.enrichmentQueuedAt = #bind(date)
+                $0.captureText = #bind(captureText)
+            }
+            .execute(db)
         }
     }
 
     public func claimIntakeEnrichment(on date: Date = Date()) throws -> IntakeEnrichmentJob? {
         try database.write { db in
-            let status = EnrichmentStatus.pending
-            let running = EnrichmentStatus.running
-            let jobs = try Intake.where {
-                $0.enrichmentStatus.eq(#bind(status, as: EnrichmentStatus.RawRepresentation.self))
-                    || $0.enrichmentStatus.eq(#bind(running, as: EnrichmentStatus.RawRepresentation.self))
-            }
-            .order { ($0.enrichmentQueuedAt, $0.occurredAt, $0.id) }
-            .fetchAll(db)
+            let candidates = try #sql("""
+                SELECT * FROM "effectiveIntakes"
+                WHERE "enrichmentStatus" IN ('pending', 'running')
+                ORDER BY "enrichmentQueuedAt", "occurredAt", "id"
+                """, as: Intake.self)
+                .fetchAll(db)
 
-            for var intake in jobs {
-                if let editedAt = intake.userEditedAt,
-                   let queuedAt = intake.enrichmentQueuedAt,
-                   editedAt > queuedAt {
-                    intake.enrichmentStatus = .confirmed
-                    intake.clearEnrichmentClaim()
-                    try Intake.upsert { intake }.execute(db)
-                    continue
-                }
-                if intake.enrichmentStatus == .running {
-                    guard Self.leaseExpires(for: intake) <= date else { continue }
-                    intake.enrichmentAttempts += 1
-                    if intake.enrichmentAttempts >= Self.maximumFailures {
-                        intake.enrichmentStatus = .failed
-                        intake.clearEnrichmentClaim()
-                        try Intake.upsert { intake }.execute(db)
+            for intake in candidates {
+                guard let request = intake.enrichmentRequest else { continue }
+                var progress = intake.enrichmentProgress.flatMap { $0.requestID == request.id ? $0 : nil }
+                    ?? IntakeEnrichmentProgress(requestID: request.id)
+                if progress.status == .running {
+                    guard Self.leaseExpires(for: progress) <= date else { continue }
+                    progress.attempts += 1
+                    if progress.attempts >= Self.maximumFailures {
+                        progress.status = .failed
+                        progress.clearClaim()
+                        try Self.saveEnrichmentProgress(progress, for: intake.id, in: db)
                         continue
                     }
                 }
@@ -84,10 +83,10 @@ extension HealthStore {
                 }
 
                 let claimID = UUID()
-                intake.enrichmentStatus = .running
-                intake.enrichmentClaimID = claimID
-                intake.enrichmentStartedAt = date
-                try Intake.upsert { intake }.execute(db)
+                progress.status = .running
+                progress.claimID = claimID
+                progress.startedAt = date.timeIntervalSince1970
+                try Self.saveEnrichmentProgress(progress, for: intake.id, in: db)
                 return IntakeEnrichmentJob(intake: intake, photoJPEG: photo, claimID: claimID)
             }
             return nil
@@ -99,31 +98,29 @@ extension HealthStore {
         _ job: IntakeEnrichmentJob,
         applying extraction: IntakeExtraction
     ) throws -> Bool {
-        try updateClaim(job) { intake in
-            intake = try extraction.applying(to: intake)
-            intake.enrichmentStatus = .needsReview
-            intake.enrichmentConfidence = extraction.confidence
-            intake.enrichmentRationale = extraction.shortRationale
+        try updateClaim(job) { progress, intake in
+            progress.result = try IntakeEnrichmentResult(extraction: extraction, base: intake)
+            progress.status = .needsReview
         }
     }
 
     @discardableResult
     public func failIntakeEnrichment(_ job: IntakeEnrichmentJob) throws -> Bool {
-        try updateClaim(job) { intake in
-            intake.enrichmentAttempts += 1
-            intake.enrichmentStatus = intake.enrichmentAttempts < Self.maximumFailures ? .pending : .failed
+        try updateClaim(job) { progress, _ in
+            progress.attempts += 1
+            progress.status = progress.attempts < Self.maximumFailures ? .pending : .failed
         }
     }
 
     @discardableResult
     public func releaseIntakeEnrichment(_ job: IntakeEnrichmentJob) throws -> Bool {
-        try updateClaim(job) { $0.enrichmentStatus = .pending }
+        try updateClaim(job) { progress, _ in progress.status = .pending }
     }
 
     public func pendingEnrichmentCountUpdates() -> AsyncValueObservation<Int> {
         ValueObservation.tracking { db in
             try #sql("""
-                SELECT count(*) FROM "intakes" WHERE "enrichmentStatus" IN ('pending', 'running')
+                SELECT count(*) FROM "effectiveIntakes" WHERE "enrichmentStatus" IN ('pending', 'running')
                 """, as: Int.self)
                 .fetchOne(db) ?? 0
         }
@@ -134,12 +131,12 @@ extension HealthStore {
     public func intakeEnrichmentQueueUpdates() -> AsyncValueObservation<[UUID]> {
         ValueObservation.tracking { db in
             try #sql("""
-                SELECT "intakes"."id"
-                FROM "intakes"
-                LEFT JOIN "intakePhotos" ON "intakes"."photoID" = "intakePhotos"."id"
-                WHERE "enrichmentStatus" IN ('pending', 'running')
-                    AND ("intakes"."photoID" IS NULL OR "intakePhotos"."jpegData" IS NOT NULL)
-                ORDER BY "intakes"."occurredAt", "intakes"."id"
+                SELECT intake."id"
+                FROM "effectiveIntakes" AS intake
+                LEFT JOIN "intakePhotos" ON intake."photoID" = "intakePhotos"."id"
+                WHERE intake."enrichmentStatus" IN ('pending', 'running')
+                    AND (intake."photoID" IS NULL OR "intakePhotos"."jpegData" IS NOT NULL)
+                ORDER BY intake."occurredAt", intake."id"
                 """, as: UUID.self)
                 .fetchAll(db)
         }
@@ -148,40 +145,44 @@ extension HealthStore {
 
     public func nextIntakeEnrichmentLeaseExpiry() throws -> Date? {
         try database.read { db in
-            let running = EnrichmentStatus.running
-            return try Intake.where {
-                $0.enrichmentStatus.eq(#bind(running, as: EnrichmentStatus.RawRepresentation.self))
-            }
-            .order { $0.enrichmentStartedAt }
-            .fetchOne(db)
-            .map(Self.leaseExpires(for:))
+            let startedAt = try #sql("""
+                SELECT MIN("enrichmentStartedAt") FROM "effectiveIntakes"
+                WHERE "enrichmentStatus" = 'running'
+                """, as: Date?.self)
+                .fetchOne(db) ?? nil
+            return startedAt?.addingTimeInterval(Self.leaseDuration)
         }
     }
 
-    private static func leaseExpires(for intake: Intake) -> Date {
-        intake.enrichmentStartedAt?.addingTimeInterval(leaseDuration) ?? .distantPast
+    private static func leaseExpires(for progress: IntakeEnrichmentProgress) -> Date {
+        progress.startedAt.map { Date(timeIntervalSince1970: $0 + leaseDuration) } ?? .distantPast
+    }
+
+    private static func saveEnrichmentProgress(_ progress: IntakeEnrichmentProgress, for id: UUID, in db: Database) throws {
+        try Intake.find(id).update {
+            $0.enrichmentProgress = #bind(progress, as: IntakeEnrichmentProgress?.JSONRepresentation.self)
+        }
+        .execute(db)
     }
 
     private func updateClaim(
         _ job: IntakeEnrichmentJob,
-        _ update: @Sendable (inout Intake) throws -> Void
+        _ update: @Sendable (inout IntakeEnrichmentProgress, Intake) throws -> Void
     ) throws -> Bool {
         try database.write { db in
-            guard var current = try Intake.find(job.intake.id).fetchOne(db),
-                  current.enrichmentStatus == .running,
-                  current.enrichmentClaimID == job.claimID,
-                  current.userEditedAt == job.intake.userEditedAt else { return false }
-            try update(&current)
-            current.clearEnrichmentClaim()
-            try Intake.upsert { current }.execute(db)
+            guard let current = try Intake.find(job.intake.id).fetchOne(db),
+                  let request = current.enrichmentRequest,
+                  request.id == job.intake.enrichmentRequest?.id,
+                  request.editRevision == current.editRevision,
+                  current.userEditedAt == job.intake.userEditedAt,
+                  var progress = current.enrichmentProgress,
+                  progress.requestID == request.id,
+                  progress.status == .running,
+                  progress.claimID == job.claimID else { return false }
+            try update(&progress, current)
+            progress.clearClaim()
+            try Self.saveEnrichmentProgress(progress, for: current.id, in: db)
             return true
         }
-    }
-}
-
-extension Intake {
-    mutating func clearEnrichmentClaim() {
-        enrichmentClaimID = nil
-        enrichmentStartedAt = nil
     }
 }

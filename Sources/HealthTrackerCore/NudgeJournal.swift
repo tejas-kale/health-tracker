@@ -16,7 +16,7 @@ extension HealthStore {
             let checkIn = try DailyCheckIn.where { $0.dayKey.eq(checkInKey) }.fetchOne(db) != nil
             let dinnerStart = calendar.date(bySettingHour: 15, minute: 0, second: 0, of: day.start) ?? day.start
             let dinner = try Bool.fetchOne(db, sql: """
-                SELECT EXISTS(SELECT 1 FROM intakes WHERE kind = 'meal' AND occurredAt >= ? AND occurredAt < ?)
+                SELECT EXISTS(SELECT 1 FROM effectiveIntakes WHERE kind = 'meal' AND occurredAt >= ? AND occurredAt < ?)
                 """, arguments: [dinnerStart, day.end]) ?? false
             let plants = phase >= Habit.plantDiversity.rawValue && weekday == 5
                 ? try Self.fetchPlantDiversity(on: date, calendar: calendar, savedDishPlants: [], in: db).count : 0

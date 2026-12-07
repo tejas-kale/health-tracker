@@ -63,6 +63,12 @@ public struct Intake: Identifiable, Sendable {
     public var enrichmentRationale: String?
     public var enrichmentConfidence: Double?
 
+    var editRevision: String?
+    @Column(as: IntakeEnrichmentRequest?.JSONRepresentation.self)
+    var enrichmentRequest: IntakeEnrichmentRequest?
+    @Column(as: IntakeEnrichmentProgress?.JSONRepresentation.self)
+    var enrichmentProgress: IntakeEnrichmentProgress?
+
     public init(
         id: UUID = UUID(),
         kind: IntakeKind = .meal,
@@ -152,32 +158,49 @@ extension HealthStore {
     }
 
     public func intakes(in interval: DateInterval) throws -> [Intake] {
-        try database.read { try Self.fetchIntakes(in: interval, db: $0) }
+        try database.read { try Self.fetchEffectiveIntakes(in: interval, db: $0) }
     }
 
     public func intakeUpdates(in interval: DateInterval) -> AsyncValueObservation<[Intake]> {
-        ValueObservation.tracking { try Self.fetchIntakes(in: interval, db: $0) }.values(in: database)
+        ValueObservation.tracking { try Self.fetchEffectiveIntakes(in: interval, db: $0) }.values(in: database)
     }
 
     public func saveIntake(_ intake: Intake, photoJPEG: Data? = nil, rememberDish: Bool = false) throws {
         try database.write { db in
             var saved = intake
             if let original = try Intake.find(intake.id).fetchOne(db) {
-                saved.userEditedAt = Date()
                 saved.photoID = saved.photoID ?? original.photoID
-                switch original.enrichmentStatus {
-                case .pending, .running, .needsReview, .failed:
-                    saved.enrichmentStatus = .confirmed
-                    saved.clearEnrichmentClaim()
-                case .none, .confirmed:
-                    break
+                if photoJPEG != nil, saved.photoID == nil { saved.photoID = UUID() }
+                let revision = UUID().uuidString.lowercased()
+                let now = Date()
+                let status: EnrichmentStatus = original.enrichmentRequest != nil || original.enrichmentStatus != .none
+                    ? .confirmed : .none
+                try Intake.find(saved.id).update {
+                    $0.kind = #bind(saved.kind, as: IntakeKind.RawRepresentation.self)
+                    $0.occurredAt = #bind(saved.occurredAt)
+                    $0.label = #bind(saved.label)
+                    $0.liquidSugar = #bind(saved.liquidSugar)
+                    $0.wholeFood = #bind(saved.wholeFood)
+                    $0.fermentedServing = #bind(saved.fermentedServing)
+                    $0.breaksFast = #bind(saved.breaksFast)
+                    $0.plantSpecies = #bind(saved.plantSpecies, as: [String].JSONRepresentation.self)
+                    $0.slipContext = #bind(saved.slipContext)
+                    $0.photoID = #bind(saved.photoID)
+                    $0.userEditedAt = #bind(now)
+                    $0.editRevision = #bind(revision)
+                    $0.enrichmentStatus = #bind(status, as: EnrichmentStatus.RawRepresentation.self)
+                    $0.enrichmentRationale = #bind(String?.none)
+                    $0.enrichmentConfidence = #bind(Double?.none)
                 }
+                .execute(db)
+            } else {
+                if saved.enrichmentStatus == .pending, saved.enrichmentRequest == nil {
+                    saved.enrichmentRequest = IntakeEnrichmentRequest(editRevision: saved.editRevision)
+                    saved.enrichmentQueuedAt = Date()
+                }
+                if photoJPEG != nil, saved.photoID == nil { saved.photoID = UUID() }
+                try Intake.insert { saved }.execute(db)
             }
-            if saved.enrichmentStatus == .pending, saved.enrichmentQueuedAt == nil {
-                saved.enrichmentQueuedAt = Date()
-            }
-            if photoJPEG != nil, saved.photoID == nil { saved.photoID = UUID() }
-            try Intake.upsert { saved }.execute(db)
             if let photoJPEG, let photoID = saved.photoID {
                 try IntakePhoto.upsert {
                     IntakePhoto(id: photoID, intakeID: saved.id, jpegData: photoJPEG)
@@ -197,10 +220,4 @@ extension HealthStore {
         }
     }
 
-    private static func fetchIntakes(in interval: DateInterval, db: Database) throws -> [Intake] {
-        try Intake
-            .where { $0.occurredAt >= interval.start && $0.occurredAt < interval.end }
-            .order { ($0.occurredAt, $0.id) }
-            .fetchAll(db)
-    }
 }
