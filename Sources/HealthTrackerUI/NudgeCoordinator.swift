@@ -161,7 +161,10 @@ public final class NudgeCoordinator: NSObject, UNUserNotificationCenterDelegate 
             guard activePreferences.isEnabled(reminder.kind), snapshots[reminder.day]?.permits(reminder.kind) != false,
                   let adjusted = activePreferences.quietHours.nextAllowedTime(reminder.delivery, calendar: calendar),
                   adjusted > now else { return nil }
-            return NudgeOccurrence(id: reminder.id, kind: reminder.kind, day: reminder.day, delivery: adjusted)
+            return NudgeOccurrence(
+                id: reminder.id, kind: reminder.kind, day: reminder.day,
+                delivery: adjusted, scheduledTime: reminder.scheduledTime
+            )
         }
         Self.save(snoozes, for: Self.snoozesKey)
 
