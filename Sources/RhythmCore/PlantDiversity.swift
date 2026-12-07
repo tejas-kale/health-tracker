@@ -99,7 +99,7 @@ extension HealthStore {
             )
             SELECT coalesce(redirect.value, item.id) AS canonicalID, MIN(item.name) AS sample
             FROM item_ids AS item
-            LEFT JOIN json_each(\(redirects)) AS redirect ON redirect.key = item.id
+            LEFT JOIN json_each(\(bind: redirects)) AS redirect ON redirect.key = item.id
             WHERE item.id IS NOT NULL
             GROUP BY canonicalID
             ORDER BY MAX(item.occurredAt) DESC, canonicalID
