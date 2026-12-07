@@ -7,36 +7,53 @@ struct IntakeSignalsSections<Footer: View>: View {
     let store: HealthStore
     @Binding var draft: Intake
     let phase: Int
+    var compact = false
     @ViewBuilder var footer: Footer
 
     var body: some View {
         let active = signals.filter { $0.phase <= phase }
         let later = signals.filter { $0.phase > phase }
 
-        Section {
-            if active.isEmpty {
-                Text("No habits are scored yet.")
-                    .foregroundStyle(.secondary)
-            }
-            ForEach(active) { row($0) }
-        } header: {
-            Text("Habits")
-        } footer: {
-            footer
-        }
-
-        if !later.isEmpty {
+        if compact, active.isEmpty {
             Section {
-                DisclosureGroup {
-                    ForEach(later) { row($0) }
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Later phases")
-                        Text("Recorded now, not scored yet")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                laterHabits(later, title: "Habits", subtitle: "Saved now, scored in later phases")
+                    .listRowBackground(Color.clear)
+            } footer: {
+                footer
+            }
+        } else {
+            Section {
+                if active.isEmpty {
+                    Text("No habits are scored yet.")
+                        .foregroundStyle(.secondary)
                 }
+                ForEach(active) { row($0) }
+                if compact, !later.isEmpty {
+                    laterHabits(later, title: "Later phases", subtitle: "Recorded now, not scored yet")
+                }
+            } header: {
+                Text("Habits")
+            } footer: {
+                footer
+            }
+
+            if !compact, !later.isEmpty {
+                Section {
+                    laterHabits(later, title: "Later phases", subtitle: "Recorded now, not scored yet")
+                }
+            }
+        }
+    }
+
+    private func laterHabits(_ later: [Signal], title: LocalizedStringKey, subtitle: LocalizedStringKey) -> some View {
+        DisclosureGroup {
+            ForEach(later) { row($0) }
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
     }
