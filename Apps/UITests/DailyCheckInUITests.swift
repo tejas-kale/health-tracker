@@ -4,8 +4,8 @@ final class DailyCheckInUITests: XCTestCase {
     @MainActor
     func testTodayCheckInUpdatesConsistency() {
         let app = XCUIApplication()
-        app.launchEnvironment["HEALTH_TRACKER_TEST_STORE"] = UUID().uuidString
-        app.launchEnvironment["HEALTH_TRACKER_SKIP_SETUP"] = "1"
+        app.launchEnvironment["RHYTHM_TEST_STORE"] = UUID().uuidString
+        app.launchEnvironment["RHYTHM_SKIP_SETUP"] = "1"
         app.launch()
 
         let checkIn = app.buttons["daily-check-in"]

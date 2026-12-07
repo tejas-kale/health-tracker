@@ -4,7 +4,7 @@ final class SettingsUITests: XCTestCase {
     @MainActor
     func testFreshSetupCanFinishAndSettingsOpensAfterRelaunch() {
         let app = XCUIApplication()
-        app.launchEnvironment["HEALTH_TRACKER_TEST_STORE"] = UUID().uuidString
+        app.launchEnvironment["RHYTHM_TEST_STORE"] = UUID().uuidString
         app.launch()
 
         let skip = app.buttons["setup-skip-health"]
@@ -42,8 +42,8 @@ final class SettingsUITests: XCTestCase {
     @MainActor
     func testNudgesAndLocalModelSettingsAreReachable() {
         let app = XCUIApplication()
-        app.launchEnvironment["HEALTH_TRACKER_TEST_STORE"] = UUID().uuidString
-        app.launchEnvironment["HEALTH_TRACKER_SKIP_SETUP"] = "1"
+        app.launchEnvironment["RHYTHM_TEST_STORE"] = UUID().uuidString
+        app.launchEnvironment["RHYTHM_SKIP_SETUP"] = "1"
         app.launch()
 
         let settings = app.buttons["open-settings"]

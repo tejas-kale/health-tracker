@@ -1,8 +1,8 @@
-# Health Tracker v1 spec
+# Rhythm v1 spec
 
-Health Tracker is a personal, single-user native SwiftUI app (iOS and macOS) for running a four-phase progressive metabolic health and habit-tracking **Program** grounded in Dr. Jason Fung & Prof. Tim Spector's principles, paired with calm health metrics, read-only Apple Health integration, and 100% private on-device AI meal logging and weekly coaching.
+Rhythm is a personal, single-user native SwiftUI app (iOS and macOS) for running a four-phase progressive metabolic health and habit-tracking **Program** grounded in Dr. Jason Fung & Prof. Tim Spector's principles, paired with calm health metrics, read-only Apple Health integration, and 100% private on-device AI meal logging and weekly coaching.
 
-This spec is the hand-off from the planning map, [Health Tracker v1 Spec](https://github.com/tejas-kale/health-tracker/issues/1). Each section links the ticket that holds the full decision and its reasoning. Terms in **bold** are defined in [GLOSSARY.md](GLOSSARY.md); use them in code and UI.
+This spec is the hand-off from the planning map, [Health Tracker v1 Spec](https://github.com/tejas-kale/rhythm/issues/1). Each section links the ticket that holds the full decision and its reasoning. Terms in **bold** are defined in [GLOSSARY.md](GLOSSARY.md); use them in code and UI.
 
 ---
 
@@ -39,7 +39,7 @@ This spec is the hand-off from the planning map, [Health Tracker v1 Spec](https:
 
 ## 3. Platform, Persistence & Sync Architecture
 
-Sources: [Research iOS + macOS platform trade-offs (SwiftUI vs. Web/PWA)](https://github.com/tejas-kale/health-tracker/issues/2), [Decide platform & cross-device sync architecture](https://github.com/tejas-kale/health-tracker/issues/3).
+Sources: [Research iOS + macOS platform trade-offs (SwiftUI vs. Web/PWA)](https://github.com/tejas-kale/rhythm/issues/2), [Decide platform & cross-device sync architecture](https://github.com/tejas-kale/rhythm/issues/3).
 
 - **Stack**: Native SwiftUI targeting iOS and macOS, structured with XcodeGen + local Swift Package modules (mirroring `~/Code/centtrail`).
 - **Device parity**:
@@ -53,7 +53,7 @@ Sources: [Research iOS + macOS platform trade-offs (SwiftUI vs. Web/PWA)](https:
 
 ## 4. Domain Model & Program Progression
 
-Source: [Define the 4-week program domain model & progression rules](https://github.com/tejas-kale/health-tracker/issues/4). Canonical definitions live in [GLOSSARY.md](GLOSSARY.md).
+Source: [Define the 4-week program domain model & progression rules](https://github.com/tejas-kale/rhythm/issues/4). Canonical definitions live in [GLOSSARY.md](GLOSSARY.md).
 
 ### Core entities
 `Program`, `Phase` (1–4), `Maintenance`, `Habit`, `Intake` (`Meal` | `Snack` | `Beverage`), `Fasting Window`, `Plant Species`, `Fermented Serving`, `Daily Check-In`, `Slip`, `Dietary Profile`, `Saved Dish`, `Body Measurement`, `Weight Trend`, `Movement`, `Weekly Review`, `Nudge`.
@@ -82,7 +82,7 @@ Source: [Define the 4-week program domain model & progression rules](https://git
 
 ## 5. AI Meal Logging & Habit Extraction
 
-Source: [Design AI meal logging & habit extraction](https://github.com/tejas-kale/health-tracker/issues/5).
+Source: [Design AI meal logging & habit extraction](https://github.com/tejas-kale/rhythm/issues/5).
 
 - **Unified composer (no audio)**: Single sheet accepting a plate photo, free-text dish name/description, or both.
 - **Dietary Profile**: User-editable culinary context seeded for **egg-free vegetarian, Maharashtrian & Berlin staples**, injected into extraction prompts so dish names and plate photos are interpreted accurately.
@@ -102,7 +102,7 @@ Source: [Design AI meal logging & habit extraction](https://github.com/tejas-kal
 
 ## 6. On-Device LLM Runtime, Packaging & Async Enrichment
 
-Sources: [Research on-device MedGemma 2 runtimes for iOS & macOS](https://github.com/tejas-kale/health-tracker/issues/8), [Decide on-device LLM runtime, model packaging & async enrichment architecture](https://github.com/tejas-kale/health-tracker/issues/9).
+Sources: [Research on-device MedGemma 2 runtimes for iOS & macOS](https://github.com/tejas-kale/rhythm/issues/8), [Decide on-device LLM runtime, model packaging & async enrichment architecture](https://github.com/tejas-kale/rhythm/issues/9).
 
 ### Runtime & packaging
 - **Unified runtime**: **MLX Swift** (`mlx-swift-lm` + `MLXVLM` + `MLXGuidedGeneration`/`@Generable`) on both iPhone and Mac, isolated behind a small `HealthInferenceEngine` Swift protocol so runtime swaps never touch SwiftUI views or persistence.
@@ -138,7 +138,7 @@ Sources: [Research on-device MedGemma 2 runtimes for iOS & macOS](https://github
 
 ## 7. Health Metrics & Apple Health Integration
 
-Sources: [Design health metrics & Apple Health integration](https://github.com/tejas-kale/health-tracker/issues/6), [Prototype iPhone & Mac UI/UX flows and visual polish](https://github.com/tejas-kale/health-tracker/issues/10).
+Sources: [Design health metrics & Apple Health integration](https://github.com/tejas-kale/rhythm/issues/6), [Prototype iPhone & Mac UI/UX flows and visual polish](https://github.com/tejas-kale/rhythm/issues/10).
 
 ### Metrics tracked in v1
 - **Body Measurement**:
@@ -164,7 +164,7 @@ Sources: [Design health metrics & Apple Health integration](https://github.com/t
 
 ## 8. Motivation, Weekly Review & Nudges
 
-Source: [Design motivation, AI coach & nudge system](https://github.com/tejas-kale/health-tracker/issues/7).
+Source: [Design motivation, AI coach & nudge system](https://github.com/tejas-kale/rhythm/issues/7).
 
 ### Calm visual progress
 - **Rolling consistency**: Primary adherence indicator is a **rolling 14-day consistency rate** (`%` of logged days `On-Target`, excluding `Unlogged` days) paired with a calm **7-day dot strip** (`On-Target`, muted `Slip`, hollow `Unlogged`). No streak counter.
@@ -190,7 +190,7 @@ Source: [Design motivation, AI coach & nudge system](https://github.com/tejas-ka
 
 ## 9. UI & Interaction Design
 
-Source: [Prototype iPhone & Mac UI/UX flows and visual polish](https://github.com/tejas-kale/health-tracker/issues/10). Approved prototype: **Variant A — Quiet Journal** (`prototype/ui-flows`, commit `ee10b3c`, `prototype_ui.html`).
+Source: [Prototype iPhone & Mac UI/UX flows and visual polish](https://github.com/tejas-kale/rhythm/issues/10). Approved prototype: **Variant A — Quiet Journal** (`prototype/ui-flows`, commit `ee10b3c`, `prototype_ui.html`).
 
 - **Visual language**: Calm Apple HIG light/dark tokens inspired by `~/Code/tts-playground` — generous whitespace, typographic hierarchy, muted status accents, zero noisy badges.
 - **iPhone navigation (3 tabs + floating `+ Log`)**:
@@ -209,20 +209,20 @@ Source: [Prototype iPhone & Mac UI/UX flows and visual polish](https://github.co
 
 ## 10. Backup & Data Export
 
-Source: [Decide SQLite backup & personal data export ergonomics](https://github.com/tejas-kale/health-tracker/issues/11).
+Source: [Decide SQLite backup & personal data export ergonomics](https://github.com/tejas-kale/rhythm/issues/11).
 
 - **Export-only in v1**: No in-app Restore or Import UI. CloudKit private DB handles cross-device sync and reinstall recovery; clean `.sqlite` snapshots provide a durable, DuckDB/Python/SQLite-queryable escape hatch.
 - **Clean domain `.sqlite` snapshot**: Generated off the main actor via `VACUUM INTO` a temporary SQLite file → drop internal `sqlitedata_icloud_*` sync metadata tables → `VACUUM` → atomic move/save.
 - **Automatic local backups (Mac only)**:
   - Opt-in user-chosen folder in `Settings → Data & Backup` via `NSOpenPanel`, persisted with a macOS App Sandbox security-scoped bookmark.
   - Runs silently on Mac launch/foreground at most once per calendar day when the DB has changed since the previous backup.
-  - Writes DB-only files named `health-tracker-YYYY-MM-DD.sqlite` (meal photos excluded), retaining the **last 14 snapshots** and auto-pruning older matching files.
+  - Writes DB-only files named `rhythm-YYYY-MM-DD.sqlite` (meal photos excluded), retaining the **last 14 snapshots** and auto-pruning older matching files.
   - Settings shows folder path, last backup timestamp, a **Back Up Now** button, and a non-intrusive warning if the bookmark becomes stale or unwritable.
 - **Manual on-demand export (iPhone & Mac)**:
   - Entry points: `Settings → Data & Backup` (iPhone & Mac) plus `File → Export…` (Mac menu bar).
   - Delivery: iOS Share Sheet on iPhone; Save panel (`.fileExporter` / `NSSavePanel`) on Mac.
-  - Default output: `health-tracker-YYYY-MM-DD.sqlite`.
-  - Optional **Include meal photos** toggle (off by default) produces `health-tracker-YYYY-MM-DD.zip` containing `health-tracker.sqlite`, locally available `photos/<photo-id>.jpg`, and `manifest.json` (export timestamp, schema version, exported photo count, `missingPhotoIds`). Missing `CKAsset` photos never fail export; they are logged in `manifest.json` with a non-blocking notice.
+  - Default output: `rhythm-YYYY-MM-DD.sqlite`.
+  - Optional **Include meal photos** toggle (off by default) produces `rhythm-YYYY-MM-DD.zip` containing `rhythm.sqlite`, locally available `photos/<photo-id>.jpg`, and `manifest.json` (export timestamp, schema version, exported photo count, `missingPhotoIds`). Missing `CKAsset` photos never fail export; they are logged in `manifest.json` with a non-blocking notice.
 
 ---
 
@@ -256,7 +256,7 @@ These details were intentionally left to implementation; keep them plain, conven
 
 ## 13. Planning Record
 
-- **Map**: [Health Tracker v1 Spec](https://github.com/tejas-kale/health-tracker/issues/1)
+- **Map**: [Health Tracker v1 Spec](https://github.com/tejas-kale/rhythm/issues/1)
 - **Domain glossary**: [GLOSSARY.md](GLOSSARY.md)
 - **Research branches**:
   - `research/platform-tradeoffs` (`docs/research/platform-tradeoffs.md`)

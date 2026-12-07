@@ -5,9 +5,9 @@ final class WeeklyReviewUITests: XCTestCase {
     func testOpeningACompletedWeekArchivesItsReviewAndRequestsMacRegeneration() {
         let app = XCUIApplication()
         let store = UUID().uuidString
-        app.launchEnvironment["HEALTH_TRACKER_TEST_STORE"] = store
-        app.launchEnvironment["HEALTH_TRACKER_SKIP_SETUP"] = "1"
-        app.launchEnvironment["HEALTH_TRACKER_TEST_WEEKLY_REVIEW"] = "1"
+        app.launchEnvironment["RHYTHM_TEST_STORE"] = store
+        app.launchEnvironment["RHYTHM_SKIP_SETUP"] = "1"
+        app.launchEnvironment["RHYTHM_TEST_WEEKLY_REVIEW"] = "1"
         app.launch()
 
         app.tabBars.buttons["Review"].tap()
@@ -23,7 +23,7 @@ final class WeeklyReviewUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Regeneration requested on Mac"].waitForExistence(timeout: 5))
 
         app.terminate()
-        app.launchEnvironment.removeValue(forKey: "HEALTH_TRACKER_TEST_WEEKLY_REVIEW")
+        app.launchEnvironment.removeValue(forKey: "RHYTHM_TEST_WEEKLY_REVIEW")
         app.launch()
         app.tabBars.buttons["Review"].tap()
         XCTAssertTrue(headline.waitForExistence(timeout: 10))

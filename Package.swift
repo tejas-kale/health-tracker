@@ -3,12 +3,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "HealthTracker",
+    name: "Rhythm",
     platforms: [.iOS(.v18), .macOS(.v15)],
     products: [
-        .library(name: "HealthTrackerCore", targets: ["HealthTrackerCore"]),
-        .library(name: "HealthTrackerInference", targets: ["HealthTrackerInference"]),
-        .library(name: "HealthTrackerUI", targets: ["HealthTrackerUI"]),
+        .library(name: "RhythmCore", targets: ["RhythmCore"]),
+        .library(name: "RhythmInference", targets: ["RhythmInference"]),
+        .library(name: "RhythmUI", targets: ["RhythmUI"]),
     ],
     dependencies: [
         .package(url: "https://github.com/pointfreeco/sqlite-data", from: "1.13.0"),
@@ -21,7 +21,7 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "HealthTrackerCore",
+            name: "RhythmCore",
             dependencies: [
                 .product(name: "SQLiteData", package: "sqlite-data"),
                 .product(name: "GRDB", package: "GRDB.swift"),
@@ -30,9 +30,9 @@ let package = Package(
             resources: [.process("Resources")]
         ),
         .target(
-            name: "HealthTrackerInference",
+            name: "RhythmInference",
             dependencies: [
-                "HealthTrackerCore",
+                "RhythmCore",
                 .product(name: "MLX", package: "mlx-swift"),
                 .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
                 .product(name: "MLXVLM", package: "mlx-swift-lm"),
@@ -42,7 +42,7 @@ let package = Package(
                 .product(name: "Tokenizers", package: "swift-transformers"),
             ]
         ),
-        .target(name: "HealthTrackerUI", dependencies: ["HealthTrackerCore", "HealthTrackerInference"]),
-        .testTarget(name: "HealthTrackerCoreTests", dependencies: ["HealthTrackerCore"]),
+        .target(name: "RhythmUI", dependencies: ["RhythmCore", "RhythmInference"]),
+        .testTarget(name: "RhythmCoreTests", dependencies: ["RhythmCore"]),
     ]
 )
