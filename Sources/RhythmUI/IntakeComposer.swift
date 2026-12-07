@@ -31,6 +31,7 @@ struct IntakeComposer: View {
     @State private var showError = false
 
     #if os(iOS)
+    @State private var captureContentHeight: CGFloat = 120
     @State private var showPhotoOptions = false
     @State private var showCamera = false
     @State private var showPhotoLibrary = false
@@ -80,6 +81,10 @@ struct IntakeComposer: View {
                     }
                 }
         }
+        #if os(iOS)
+        // The detent includes room for the inline navigation bar above the capture content.
+        .presentationDetents(path.isEmpty ? [.height(captureContentHeight + 56)] : [.large])
+        #endif
         .task {
             do {
                 recentDishes = try store.recentSavedDishes()
@@ -93,7 +98,7 @@ struct IntakeComposer: View {
         }
     }
 
-    private var captureView: some View {
+    private var captureContent: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top, spacing: 10) {
@@ -150,19 +155,21 @@ struct IntakeComposer: View {
                     }
                 }
             }
-            .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
             #if os(iOS)
-            Spacer(minLength: 0)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            #else
+            .padding(20)
             #endif
             Divider()
             buttonRow
                 .padding()
         }
-        #if os(macOS)
-        .frame(width: 470)
-        .fixedSize(horizontal: false, vertical: true)
-        #endif
+    }
+
+    private var captureView: some View {
+        captureLayout
         #if os(iOS)
         .confirmationDialog("Add a plate photo", isPresented: $showPhotoOptions) {
             Button("Take Photo") { showCamera = true }
@@ -219,15 +226,46 @@ struct IntakeComposer: View {
         #endif
     }
 
-    /// Every action in one row: alternatives on the left, Cancel and Continue on the right.
+    @ViewBuilder
+    private var captureLayout: some View {
+        #if os(iOS)
+        ScrollView {
+            captureContent
+                .onGeometryChange(for: CGFloat.self) { geometry in
+                    ceil(geometry.size.height)
+                } action: { height in
+                    captureContentHeight = height
+                }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        #else
+        captureContent
+            .frame(width: 470)
+            .fixedSize(horizontal: false, vertical: true)
+        #endif
+    }
+
     private var buttonRow: some View {
+        #if os(iOS)
+        ViewThatFits(in: .horizontal) {
+            inlineActions
+            VStack(alignment: .leading, spacing: 12) {
+                manualButton
+                saveForMacButton
+                continueButton
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        #else
+        inlineActions
+        #endif
+    }
+
+    private var inlineActions: some View {
         HStack(spacing: 12) {
-            Button("Manual", action: openManual)
-                .accessibilityIdentifier("manual-intake")
+            manualButton
             #if os(iOS)
-            Button("Save for Mac", action: saveForMac)
-                .disabled(!canSave)
-                .accessibilityIdentifier("defer-intake")
+            saveForMacButton
             #endif
             Spacer(minLength: 4)
             #if os(macOS)
@@ -235,12 +273,29 @@ struct IntakeComposer: View {
                 .keyboardShortcut(.cancelAction)
                 .accessibilityIdentifier("close-log")
             #endif
-            Button("Continue", action: continueToReview)
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(!canSave || extractionTask != nil)
-                .accessibilityIdentifier("continue-intake")
+            continueButton
         }
+    }
+
+    private var manualButton: some View {
+        Button("Manual", action: openManual)
+            .accessibilityIdentifier("manual-intake")
+    }
+
+    #if os(iOS)
+    private var saveForMacButton: some View {
+        Button("Save for Mac", action: saveForMac)
+            .disabled(!canSave)
+            .accessibilityIdentifier("defer-intake")
+    }
+    #endif
+
+    private var continueButton: some View {
+        Button("Continue", action: continueToReview)
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(!canSave || extractionTask != nil)
+            .accessibilityIdentifier("continue-intake")
     }
 
     private var recentDishButtons: some View {
