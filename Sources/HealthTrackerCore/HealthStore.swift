@@ -45,6 +45,8 @@ public final class HealthStore: Sendable {
         Self.registerWeeklyReviewMigration(in: &migrator)
         Self.registerIntakePhotoMigration(in: &migrator)
         Self.registerSavedDishMigration(in: &migrator)
+        Self.registerDietaryProfileMigration(in: &migrator)
+        Self.registerIntakeEnrichmentMigration(in: &migrator)
         try migrator.migrate(database)
 
         if let cloudKitContainer {
@@ -55,7 +57,7 @@ public final class HealthStore: Sendable {
                     BodyMeasurement.self, Movement.self, MetricSettings.self,
                     PhaseTransition.self, Intake.self, PlantSpeciesEdit.self, DailyCheckIn.self,
                     StateOfMind.self, WeeklyReview.self,
-                    IntakePhoto.self, SavedDish.self,
+                    IntakePhoto.self, SavedDish.self, DietaryProfile.self,
                     containerIdentifier: cloudKitContainer,
                     startImmediately: false
                 )
