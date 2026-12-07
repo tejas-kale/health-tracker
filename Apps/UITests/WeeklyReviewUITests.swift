@@ -6,6 +6,7 @@ final class WeeklyReviewUITests: XCTestCase {
         let app = XCUIApplication()
         let store = UUID().uuidString
         app.launchEnvironment["HEALTH_TRACKER_TEST_STORE"] = store
+        app.launchEnvironment["HEALTH_TRACKER_SKIP_SETUP"] = "1"
         app.launchEnvironment["HEALTH_TRACKER_TEST_WEEKLY_REVIEW"] = "1"
         app.launch()
 

@@ -6,6 +6,7 @@ final class PlantDiversityUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["HEALTH_TRACKER_LOCAL_ONLY"] = "1"
         app.launchEnvironment["HEALTH_TRACKER_TEST_STORE"] = UUID().uuidString
+        app.launchEnvironment["HEALTH_TRACKER_SKIP_SETUP"] = "1"
         app.launch()
 
         let phase = app.staticTexts["program-phase"]

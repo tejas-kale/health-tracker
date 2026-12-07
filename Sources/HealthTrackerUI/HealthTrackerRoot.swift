@@ -1,5 +1,8 @@
 import Foundation
 import HealthTrackerCore
+#if os(macOS)
+import HealthTrackerInference
+#endif
 import SwiftUI
 
 public struct HealthTrackerRoot: View {
@@ -37,6 +40,19 @@ public struct HealthTrackerRoot: View {
     public static func setUpAppleHealthBackgroundDelivery() {
         if case .success(let store) = liveStore {
             AppleHealthAccess.shared.configure(store: store)
+        }
+    }
+    #endif
+
+    #if os(macOS)
+    @ViewBuilder
+    public static func settingsView() -> some View {
+        switch liveStore {
+        case .success(let store):
+            NavigationStack { HealthTrackerSettingsView(store: store) }
+                .frame(minWidth: 475, idealWidth: 540, minHeight: 450)
+        case .failure:
+            ContentUnavailableView("Settings unavailable", systemImage: "gearshape")
         }
     }
     #endif
@@ -80,16 +96,24 @@ private struct JournalNavigation: View {
     @State private var programUnavailable = false
     @State private var isLogging = false
     @State private var syncFailed = false
+    @AppStorage(SetupCompletion.key) private var setupCompleted = false
     @State private var tab: JournalDestination = .today
     #if os(iOS)
     @Environment(\.scenePhase) private var scenePhase
     @State private var nudges = NudgeCoordinator.shared
     @State private var openNudge: NudgeOccurrence?
     @State private var plantNudgeID: String?
+    @State private var settingsPresented = false
     #endif
     #if os(macOS)
     @State private var selection: JournalDestination? = .today
+    @State private var modelStatus: HealthModelStatus?
+    @State private var enrichmentCount: Int?
     #endif
+
+    private var setupPresented: Binding<Bool> {
+        Binding(get: { !setupCompleted && !SetupCompletion.skipForTesting }, set: { _ in })
+    }
 
     var body: some View {
         navigation
@@ -116,17 +140,42 @@ private struct JournalNavigation: View {
                 }
             }
             #if os(macOS)
+            .sheet(isPresented: setupPresented) {
+                FirstRunSetupView(store: store) { setupCompleted = true }
+            }
+            .task { modelStatus = await HealthModelManager.shared.status() }
+            .onReceive(NotificationCenter.default.publisher(for: .healthTrackerModelReadinessDidChange)) { _ in
+                Task { modelStatus = await HealthModelManager.shared.status() }
+            }
+            .task {
+                do {
+                    for try await count in store.pendingEnrichmentCountUpdates() { enrichmentCount = count }
+                } catch is CancellationError {
+                } catch {
+                    enrichmentCount = nil
+                }
+            }
             .modifier(WeeklyReviewRegenerationMonitor(store: store))
             .modifier(MacIntakeEnrichmentMonitor(store: store))
             .modifier(MacHealthDataLifecycle(store: store))
             #endif
             #if os(iOS)
-            .task { await nudges.observeJournal(store) }
-            .onChange(of: nudges.route, initial: true) { _, reminder in
-                guard let reminder else { return }
-                routeNudge(reminder)
-                nudges.route = nil
+            .fullScreenCover(isPresented: setupPresented, onDismiss: routePendingNudge) {
+                FirstRunSetupView(store: store) { setupCompleted = true }
             }
+            .sheet(isPresented: $settingsPresented) {
+                NavigationStack {
+                    HealthTrackerSettingsView(store: store)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Done") { settingsPresented = false }
+                                    .accessibilityIdentifier("close-settings")
+                            }
+                        }
+                }
+            }
+            .task { await nudges.observeJournal(store) }
+            .onChange(of: nudges.route, initial: true) { _, _ in routePendingNudge() }
             .sheet(item: $openNudge) { reminder in
                 NavigationStack {
                     nudgeSheet(reminder)
@@ -192,10 +241,14 @@ private struct JournalNavigation: View {
             .navigationTitle("Health Tracker")
             .safeAreaInset(edge: .bottom) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Mac 26B MoE")
+                    Text(modelTitle)
                         .font(.callout.weight(.semibold))
-                    Text("Model not downloaded")
+                    Text(modelReadiness)
+                        .accessibilityIdentifier("sidebar-model-status")
+                    Text(enrichmentStatus)
+                        .accessibilityIdentifier("sidebar-enrichment-status")
                     Text(syncStatus)
+                        .accessibilityIdentifier("sidebar-sync-status")
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -229,7 +282,25 @@ private struct JournalNavigation: View {
 
     private var today: some View {
         JournalPage {
+            #if os(iOS)
+            HStack(alignment: .top) {
+                ProgramHeader(program: program)
+                Spacer()
+                Button {
+                    settingsPresented = true
+                } label: {
+                    Image(systemName: "gearshape")
+                        .font(.title3)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Settings")
+                .accessibilityIdentifier("open-settings")
+            }
+            #else
             ProgramHeader(program: program)
+            #endif
             if programUnavailable {
                 Text("Program unavailable")
                     .foregroundStyle(.secondary)
@@ -266,11 +337,6 @@ private struct JournalNavigation: View {
                 TimelineView(.everyMinute) { context in
                     WeeklyReviewsView(store: store, program: program, date: context.date)
                 }
-            } else {
-                JournalCard {
-                    Text(destination.emptyMessage)
-                        .foregroundStyle(.secondary)
-                }
             }
             #if os(iOS)
             if destination == .trends, let program, program.phase >= 4 {
@@ -282,6 +348,12 @@ private struct JournalNavigation: View {
     }
 
     #if os(iOS)
+    private func routePendingNudge() {
+        guard !setupPresented.wrappedValue, let reminder = nudges.route else { return }
+        routeNudge(reminder)
+        nudges.route = nil
+    }
+
     private func routeNudge(_ reminder: NudgeOccurrence) {
         switch reminder.kind {
         case .dailyCheckIn, .dinner, .waist:
@@ -314,6 +386,29 @@ private struct JournalNavigation: View {
     }
     #endif
 
+    #if os(macOS)
+    private var modelTitle: String {
+        guard let modelStatus, modelStatus.repository != .mac else { return "Mac 26B-A4B" }
+        return modelStatus.repository.name
+    }
+
+    private var modelReadiness: String {
+        guard let modelStatus else { return "Checking local model…" }
+        if !modelStatus.isInferenceSupported { return "Local inference unavailable" }
+        if modelStatus.isDownloading { return "Downloading model…" }
+        return modelStatus.isDownloaded ? "Model ready" : "Model not downloaded"
+    }
+
+    private var enrichmentStatus: String {
+        guard let enrichmentCount else { return "Enrichment status unavailable" }
+        switch enrichmentCount {
+        case 0: return "No Intake awaiting enrichment"
+        case 1: return "1 Intake awaiting enrichment"
+        default: return "\(enrichmentCount.formatted()) Intakes awaiting enrichment"
+        }
+    }
+    #endif
+
     private var syncStatus: String {
         if store.cloudKitSetupFailed || syncFailed { return "iCloud unavailable" }
         guard let engine = store.syncEngine else { return "Local journal" }
@@ -330,7 +425,7 @@ private struct ProgramHeader: View {
         TimelineView(.everyMinute) { context in
             VStack(alignment: .leading, spacing: 6) {
                 if let program {
-                    Text(program.phaseTitle + " · Day \(program.phaseDay(on: context.date))")
+                    Text(phaseLabel(program, at: context.date))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(JournalPalette.sage(colorScheme))
                         .accessibilityIdentifier("program-phase")
@@ -348,6 +443,15 @@ private struct ProgramHeader: View {
                 }
             }
         }
+    }
+
+    private func phaseLabel(_ program: Program, at date: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.startOfDay(for: program.phaseStartedAt) > calendar.startOfDay(for: date) {
+            let start = program.phaseStartedAt.formatted(.dateTime.month(.abbreviated).day())
+            return "\(program.phaseTitle) · Starts \(start)"
+        }
+        return "\(program.phaseTitle) · Day \(program.phaseDay(on: date, calendar: calendar))"
     }
 }
 
@@ -383,15 +487,6 @@ private enum JournalDestination: String, CaseIterable, Identifiable {
         case .trends: "chart.xyaxis.line"
         case .plants: "leaf"
         case .reviews: "text.book.closed"
-        }
-    }
-
-    var emptyMessage: String {
-        switch self {
-        case .today: "No Intake logged today."
-        case .trends: "No Body Measurements or Movement logged."
-        case .plants: "No Plant Species logged this week."
-        case .reviews: "No Weekly Reviews yet."
         }
     }
 }

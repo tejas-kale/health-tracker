@@ -6,6 +6,7 @@ final class IntakeComposerUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["HEALTH_TRACKER_LOCAL_ONLY"] = "1"
         app.launchEnvironment["HEALTH_TRACKER_TEST_STORE"] = UUID().uuidString
+        app.launchEnvironment["HEALTH_TRACKER_SKIP_SETUP"] = "1"
         app.launch()
 
         let log = app.buttons["log-intake"]
@@ -55,6 +56,7 @@ final class IntakeComposerUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["HEALTH_TRACKER_LOCAL_ONLY"] = "1"
         app.launchEnvironment["HEALTH_TRACKER_TEST_STORE"] = UUID().uuidString
+        app.launchEnvironment["HEALTH_TRACKER_SKIP_SETUP"] = "1"
         app.launch()
 
         let log = app.buttons["log-intake"]

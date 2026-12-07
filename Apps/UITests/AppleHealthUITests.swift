@@ -5,6 +5,7 @@ final class AppleHealthUITests: XCTestCase {
     func testTodayShowsReadOnlyHealthAndMovement() {
         let app = XCUIApplication()
         app.launchEnvironment["HEALTH_TRACKER_TEST_STORE"] = UUID().uuidString
+        app.launchEnvironment["HEALTH_TRACKER_SKIP_SETUP"] = "1"
         app.launch()
 
         let state = app.staticTexts["State of Mind · Apple Health"]
