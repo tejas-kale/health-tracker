@@ -23,7 +23,7 @@ targets:
   HealthTrackerIOS:
     type: application
     platform: iOS
-    sources: [iOS]
+    sources: [iOS, Assets.xcassets]
     dependencies:
       - package: HealthTracker
         product: HealthTrackerUI
@@ -31,6 +31,7 @@ targets:
       testTargets: [HealthTrackerUITests]
     settings:
       base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
@@ -56,7 +57,7 @@ targets:
   HealthTrackerMac:
     type: application
     platform: macOS
-    sources: [macOS]
+    sources: [macOS, Assets.xcassets]
     dependencies:
       - package: HealthTracker
         product: HealthTrackerUI
@@ -64,6 +65,7 @@ targets:
       testTargets: [HealthTrackerCoreTests]
     settings:
       base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_HARDENED_RUNTIME: YES
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.healthcare-fitness
     info:
