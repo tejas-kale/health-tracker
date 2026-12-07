@@ -52,14 +52,24 @@ final class SettingsUITests: XCTestCase {
         app.buttons["settings-nudges"].tap()
         let nudge = app.switches["nudge-dailyCheckIn"]
         XCTAssertTrue(nudge.waitForExistence(timeout: 8))
-        let original = nudge.value as? String
-        nudge.tap()
-        XCTAssertNotEqual(nudge.value as? String, original)
-        nudge.tap()
-        XCTAssertEqual(nudge.value as? String, original)
+        guard let original = nudge.value as? String else {
+            XCTFail("The Daily Check-In Nudge switch did not expose its activation state.")
+            return
+        }
+        let switchControl = nudge.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5))
+        switchControl.tap()
+        assertSwitch(nudge, is: original == "1" ? "0" : "1")
+        switchControl.tap()
+        assertSwitch(nudge, is: original)
 
         app.navigationBars["Nudges"].buttons.firstMatch.tap()
         app.buttons["settings-mlx-models"].tap()
         XCTAssertTrue(app.staticTexts["Local inference requires a physical device."].waitForExistence(timeout: 8))
+    }
+
+    @MainActor
+    private func assertSwitch(_ element: XCUIElement, is value: String) {
+        let result = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: element)
+        XCTAssertEqual(XCTWaiter.wait(for: [result], timeout: 4), .completed)
     }
 }
