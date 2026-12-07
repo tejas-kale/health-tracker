@@ -9,12 +9,16 @@ struct IntakeReviewView: View {
     let selectedDish: Bool
     let onSaved: () -> Void
     let title: String
+    let onRequestDelete: (() -> Void)?
 
     @State private var draft: Intake
     @FocusState private var nameFocused: Bool
     @State private var slipContext = ""
     @State private var phase = 0
     @State private var showError = false
+    #if os(iOS)
+    @State private var showDateEditor = false
+    #endif
 
     init(
         store: HealthStore,
@@ -22,6 +26,7 @@ struct IntakeReviewView: View {
         photoJPEG: Data?,
         selectedDish: Bool,
         title: String = "Review Intake",
+        onRequestDelete: (() -> Void)? = nil,
         onSaved: @escaping () -> Void
     ) {
         self.title = title
@@ -29,6 +34,7 @@ struct IntakeReviewView: View {
         self.review = review
         self.photoJPEG = photoJPEG
         self.selectedDish = selectedDish
+        self.onRequestDelete = onRequestDelete
         self.onSaved = onSaved
         _draft = State(initialValue: review.intake)
         _slipContext = State(initialValue: review.intake.slipContext ?? "")
@@ -40,18 +46,9 @@ struct IntakeReviewView: View {
                 if let photoJPEG {
                     IntakePhotoImage(jpegData: photoJPEG, width: 120, height: 92)
                 }
-                TextField("Dish name", text: $draft.label)
-                    .focused($nameFocused)
-                    .accessibilityIdentifier("review-dish-name")
-                DatePicker("Date and time", selection: $draft.occurredAt)
-                Picker("Intake kind", selection: $draft.kind) {
-                    ForEach(IntakeKind.allCases, id: \.self) { kind in
-                        Text(kind.title).tag(kind)
-                    }
-                }
-                .pickerStyle(.segmented)
+                intakeFields
             }
-            IntakeSignalsSections(store: store, draft: $draft, phase: phase) {
+            IntakeSignalsSections(store: store, draft: $draft, phase: phase, compact: usesCompactEditor) {
                 if inferred { inferenceNote }
             }
             if slip {
@@ -59,6 +56,15 @@ struct IntakeReviewView: View {
                     TextField("Context (optional)", text: $slipContext)
                 }
             }
+            #if os(iOS)
+            if let onRequestDelete {
+                Section {
+                    Button("Delete", role: .destructive, action: onRequestDelete)
+                        .accessibilityIdentifier("delete-intake")
+                        .listRowBackground(Color.clear)
+                }
+            }
+            #endif
         }
         .formStyle(.grouped)
         .navigationTitle(title)
@@ -72,13 +78,24 @@ struct IntakeReviewView: View {
         #endif
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showDateEditor) {
+            dateEditor
+        }
         #else
         .frame(minWidth: 470, minHeight: 520)
         #endif
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save Intake", action: save)
+                if usesCompactEditor {
+                    Button(action: save) {
+                        Label("Save", systemImage: "checkmark")
+                            .labelStyle(.iconOnly)
+                    }
                     .accessibilityIdentifier("save-intake")
+                } else {
+                    Button("Save Intake", action: save)
+                        .accessibilityIdentifier("save-intake")
+                }
             }
         }
         .task(id: draft.occurredAt) {
@@ -92,6 +109,94 @@ struct IntakeReviewView: View {
             Button("OK", role: .cancel) {}
         }
     }
+
+    @ViewBuilder
+    private var intakeFields: some View {
+        #if os(iOS)
+        if usesCompactEditor {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Name")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                nameField
+                    .font(.headline)
+            }
+            LabeledContent("When") {
+                Button {
+                    showDateEditor = true
+                } label: {
+                    Text(draft.occurredAt.formatted(date: .abbreviated, time: .shortened))
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Date and time")
+                .accessibilityValue(draft.occurredAt.formatted(date: .abbreviated, time: .shortened))
+                .accessibilityIdentifier("edit-intake-date-time")
+            }
+            Picker("Type", selection: $draft.kind) {
+                intakeKinds
+            }
+            .pickerStyle(.menu)
+            .accessibilityValue(draft.kind.title)
+            .accessibilityIdentifier("edit-intake-kind")
+        } else {
+            standardFields
+        }
+        #else
+        standardFields
+        #endif
+    }
+
+    private var standardFields: some View {
+        Group {
+            nameField
+            DatePicker("Date and time", selection: $draft.occurredAt)
+            Picker("Intake kind", selection: $draft.kind) {
+                intakeKinds
+            }
+            .pickerStyle(.segmented)
+        }
+    }
+
+    private var nameField: some View {
+        TextField("Dish name", text: $draft.label)
+            .focused($nameFocused)
+            .accessibilityIdentifier("review-dish-name")
+    }
+
+    private var intakeKinds: some View {
+        ForEach(IntakeKind.allCases, id: \.self) { kind in
+            Text(kind.title).tag(kind)
+        }
+    }
+
+    private var usesCompactEditor: Bool {
+        #if os(iOS)
+        onRequestDelete != nil
+        #else
+        false
+        #endif
+    }
+
+    #if os(iOS)
+    private var dateEditor: some View {
+        NavigationStack {
+            Form {
+                DatePicker("Date and time", selection: $draft.occurredAt)
+                    .datePickerStyle(.graphical)
+                    .accessibilityIdentifier("edit-intake-date-picker")
+            }
+            .formStyle(.grouped)
+            .navigationTitle("Date and time")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showDateEditor = false }
+                }
+            }
+        }
+    }
+    #endif
 
     private var slip: Bool {
         !draft.slipHabits(activePhase: phase).isEmpty

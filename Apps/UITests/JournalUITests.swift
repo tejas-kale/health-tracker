@@ -58,6 +58,13 @@ final class JournalUITests: XCTestCase {
         row.tap()
         let name = app.textFields["review-dish-name"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))
+
+        app.buttons["edit-intake-date-time"].tap()
+        XCTAssertTrue(app.navigationBars["Date and time"].waitForExistence(timeout: 5))
+        app.buttons["Done"].tap()
+
+        app.buttons["edit-intake-kind"].tap()
+        app.buttons["Snack"].tap()
         name.tap()
         name.typeText(" and rice")
         app.buttons["save-intake"].tap()
@@ -65,8 +72,11 @@ final class JournalUITests: XCTestCase {
         XCTAssertTrue(row.label.contains("Dal and rice"))
 
         row.tap()
+        let kind = app.buttons["edit-intake-kind"]
+        XCTAssertTrue(kind.waitForExistence(timeout: 5))
+        XCTAssertTrue(kind.label.contains("Snack") || (kind.value as? String) == "Snack")
         app.buttons["delete-intake"].tap()
-        app.buttons["Delete"].tap()
+        app.sheets["Delete this Intake?"].buttons["Delete"].tap()
         XCTAssertTrue(app.staticTexts["No Intake logged today."].waitForExistence(timeout: 5))
     }
 }

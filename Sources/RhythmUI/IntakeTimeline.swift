@@ -195,18 +195,31 @@ private struct IntakeEditSheet: View {
             photoJPEG: photo,
             selectedDish: false,
             title: intake.enrichmentStatus == .needsReview ? "Review Intake" : "Edit Intake",
+            onRequestDelete: { confirmDelete = true },
             onSaved: onSaved
         )
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
+                #if os(iOS)
+                Button {
+                    dismiss()
+                } label: {
+                    Label("Cancel", systemImage: "xmark")
+                        .labelStyle(.iconOnly)
+                }
+                .accessibilityIdentifier("close-edit")
+                #else
                 Button("Cancel") { dismiss() }
                     .accessibilityIdentifier("close-edit")
+                #endif
             }
+            #if os(macOS)
             ToolbarItem(placement: .destructiveAction) {
                 Button("Delete", role: .destructive) { confirmDelete = true }
                     .foregroundStyle(.red)
                     .accessibilityIdentifier("delete-intake")
             }
+            #endif
         }
         .confirmationDialog("Delete this Intake?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
