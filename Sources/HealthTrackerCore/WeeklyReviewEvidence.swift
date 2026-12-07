@@ -15,12 +15,12 @@ extension HealthStore {
                 .where { $0.timestamp.gte(week.start) && $0.timestamp.lt(week.end) }
                 .order { $0.timestamp }.fetchAll(db)
             let intakes = try Self.fetchEffectiveIntakes(in: week.interval, db: db)
-            let phase = try PhaseTransition
+            let transitions = try PhaseTransition
                 .where { $0.occurredAt.lt(week.end) }
-                .order { ($0.occurredAt.desc(), $0.id.desc()) }.fetchOne(db)
+                .order { ($0.occurredAt, $0.id) }.fetchAll(db)
             let evidence = WeeklyReviewEvidence(
                 week: week, days: days, diversity: diversity, movements: movements,
-                weight: weight, statesOfMind: statesOfMind, intakes: intakes, phase: phase, calendar: calendar
+                weight: weight, statesOfMind: statesOfMind, intakes: intakes, transitions: transitions, calendar: calendar
             )
             return WeeklyReviewInferenceRequest(summary: evidence.summary)
         }
@@ -35,7 +35,7 @@ private struct WeeklyReviewEvidence {
     let weight: [WeightTrendPoint]
     let statesOfMind: [StateOfMind]
     let intakes: [Intake]
-    let phase: PhaseTransition?
+    let transitions: [PhaseTransition]
     let calendar: Calendar
 
     var summary: String {
@@ -79,9 +79,8 @@ private struct WeeklyReviewEvidence {
     }
 
     private var slips: [String] {
-        let phases = Dictionary(uniqueKeysWithValues: days.map { ($0.day, $0.phase) })
         let rows = intakes.compactMap { intake -> String? in
-            let activePhase = phases[calendar.startOfDay(for: intake.occurredAt), default: 0]
+            let activePhase = PhaseTransition.phase(at: intake.occurredAt, in: transitions)
             let habits = intake.slipHabits(activePhase: activePhase).map(\.title)
             guard !habits.isEmpty else { return nil }
             let context = intake.slipContext.map { " Context: \(quoted($0))." } ?? ""
@@ -128,7 +127,7 @@ private struct WeeklyReviewEvidence {
     }
 
     private var phaseSummary: String {
-        guard let phase else { return "the Program was not active yet" }
+        guard let phase = transitions.last else { return "the Program was not active yet" }
         if phase.phase >= 5 { return "Maintenance was active" }
         let elapsed = calendar.dateComponents(
             [.day], from: calendar.startOfDay(for: phase.occurredAt), to: week.end

@@ -91,7 +91,7 @@ struct IntakeReviewView: View {
         }
         .task(id: draft.occurredAt) {
             do {
-                phase = try store.phase(on: draft.occurredAt) ?? 0
+                phase = try store.phase(at: draft.occurredAt) ?? 0
             } catch {
                 showError = true
             }

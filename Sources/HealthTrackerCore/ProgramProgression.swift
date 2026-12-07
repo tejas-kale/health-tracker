@@ -1,4 +1,5 @@
 import Foundation
+public import GRDB
 import SQLiteData
 
 @Table("phaseTransitions")
@@ -6,6 +7,10 @@ public struct PhaseTransition: Identifiable, Sendable {
     public let id: UUID
     public let occurredAt: Date
     public let phase: Int
+
+    public static func phase(at date: Date, in orderedTransitions: [PhaseTransition]) -> Int {
+        orderedTransitions.last { $0.occurredAt <= date }?.phase ?? 0
+    }
 }
 
 extension Program {
@@ -44,7 +49,23 @@ extension HealthStore {
     }
 
     public func phaseTransitions() throws -> [PhaseTransition] {
-        try database.read { try PhaseTransition.order { ($0.occurredAt, $0.id) }.fetchAll($0) }
+        try database.read(Self.fetchPhaseTransitions)
+    }
+
+    public func phaseTransitionUpdates() -> AsyncValueObservation<[PhaseTransition]> {
+        ValueObservation.tracking(Self.fetchPhaseTransitions).values(in: database)
+    }
+
+    private static func fetchPhaseTransitions(_ db: Database) throws -> [PhaseTransition] {
+        try PhaseTransition.order { ($0.occurredAt, $0.id) }.fetchAll(db)
+    }
+
+    public func phase(at date: Date) throws -> Int? {
+        try database.read { db in
+            try PhaseTransition.where { $0.occurredAt <= date }
+                .order { ($0.occurredAt.desc(), $0.id.desc()) }
+                .fetchOne(db)?.phase
+        }
     }
 
     public func phase(on date: Date, calendar: Calendar = .current) throws -> Int? {

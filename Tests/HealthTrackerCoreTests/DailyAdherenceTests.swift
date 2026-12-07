@@ -96,3 +96,30 @@ private func withAdherenceStore(
         #expect(edited.duration(asOf: afternoon) == 13 * 3_600)
     }
 }
+
+@Test func advanceDoesNotTurnEarlierIntakeIntoASlip() throws {
+    try withAdherenceStore { store, calendar, today in
+        let day = try #require(calendar.dateInterval(of: .day, for: today))
+        let yesterday = try #require(calendar.date(byAdding: .day, value: -1, to: today))
+        let morning = today.addingTimeInterval(6 * 3_600)
+        let transition = today.addingTimeInterval(12 * 3_600)
+        let afternoon = today.addingTimeInterval(15 * 3_600)
+        try store.saveIntake(Intake(occurredAt: yesterday.addingTimeInterval(20 * 3_600)))
+        try store.saveIntake(Intake(kind: .snack, occurredAt: morning, label: "Morning snack"))
+        try store.advancePhase(on: transition)
+
+        let beforeAfternoon = try #require(try store.dailyAdherence(in: day, asOf: transition, calendar: calendar).first)
+        #expect(beforeAfternoon.phase == 2)
+        #expect(beforeAfternoon.states[.overnightFast] == .unlogged)
+        #expect(beforeAfternoon.fastingWindow == nil)
+
+        try store.saveIntake(Intake(kind: .snack, occurredAt: afternoon, label: "Afternoon snack"))
+        let later = try #require(try store.dailyAdherence(in: day, asOf: afternoon, calendar: calendar).first)
+        #expect(later.states[.overnightFast] == .slip)
+
+        let week = WeeklyReviewWeek.containing(today, calendar: calendar)
+        let review = try store.weeklyReviewRequest(for: week, calendar: calendar)
+        #expect(!review.summary.contains("Morning snack"))
+        #expect(review.summary.contains("Afternoon snack"))
+    }
+}

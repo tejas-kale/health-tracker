@@ -3,6 +3,7 @@ import Foundation
 import HealthTrackerCore
 import Observation
 import OSLog
+import SwiftUI
 import UserNotifications
 
 @MainActor
@@ -209,6 +210,9 @@ public final class NudgeCoordinator: NSObject, UNUserNotificationCenterDelegate 
                 "nudgeDay": reminder.day.timeIntervalSince1970,
                 "nudgeTime": reminder.delivery.timeIntervalSince1970,
             ]
+            if let scheduledTime = reminder.scheduledTime {
+                content.userInfo["nudgeScheduledTime"] = scheduledTime.timeIntervalSince1970
+            }
             var components = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: reminder.delivery)
             components.timeZone = calendar.timeZone
             components.calendar = calendar
@@ -281,8 +285,10 @@ public final class NudgeCoordinator: NSObject, UNUserNotificationCenterDelegate 
         guard request.identifier.hasPrefix(NudgeOccurrence.identifierPrefix),
               let raw = info["nudgeKind"] as? String, let kind = NudgeKind(rawValue: raw),
               let day = info["nudgeDay"] as? Double, let delivery = info["nudgeTime"] as? Double else { return nil }
+        let scheduledTime = (info["nudgeScheduledTime"] as? Double).map(Date.init(timeIntervalSince1970:))
         return NudgeOccurrence(
-            id: request.identifier, kind: kind, day: Date(timeIntervalSince1970: day), delivery: Date(timeIntervalSince1970: delivery)
+            id: request.identifier, kind: kind, day: Date(timeIntervalSince1970: day),
+            delivery: Date(timeIntervalSince1970: delivery), scheduledTime: scheduledTime
         )
     }
 
@@ -302,6 +308,31 @@ public final class NudgeCoordinator: NSObject, UNUserNotificationCenterDelegate 
 
     private static func save<Value: Encodable>(_ value: Value, for key: String) {
         if let data = try? JSONEncoder().encode(value) { UserDefaults.standard.set(data, forKey: key) }
+    }
+}
+
+struct NudgeActionSheet: View {
+    let store: HealthStore
+    let reminder: NudgeOccurrence
+    let dinnerTime: NudgeClockTime
+
+    var body: some View {
+        NavigationStack {
+            switch reminder.kind {
+            case .dailyCheckIn:
+                DailyCheckInView(store: store, date: reminder.day)
+            case .dinner:
+                ManualIntakeView(
+                    store: store,
+                    occurredAt: reminder.defaultLogTime(asOf: Date(), fallbackTime: dinnerTime)
+                )
+            case .waist:
+                let unit = (try? store.metricSettings().unit) ?? .metric
+                BodyMeasurementForm(store: store, kind: .waist, unit: unit)
+            case .plantSpecies, .weeklyReview:
+                EmptyView()
+            }
+        }
     }
 }
 #endif

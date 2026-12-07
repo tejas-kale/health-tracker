@@ -317,3 +317,22 @@ func anOfflineEditWinsInEitherCloudArrivalOrder(proposalFirst: Bool) throws {
     #expect(parent.recordID.recordName == "\(intake.id.uuidString.lowercased()):intakes")
     #expect(metadata?.isShared == false)
 }
+
+@Test func plainCoffeeAndTeaVariationsDoNotBreakACleanFast() throws {
+    func result(_ title: String, capturedText: String? = nil, sweetened: Bool = false) throws -> Bool {
+        try IntakeExtraction(
+            dishName: title, intakeKind: "beverage", liquidSugar: sweetened,
+            wholeFood: true, fermentedServing: false,
+            canonicalPlantSpecies: [], unlistedPlants: [], confidence: 0.9
+        )
+        .applying(to: Intake(captureText: capturedText))
+        .breaksFast
+    }
+
+    #expect(try !result("A cup of black coffee"))
+    #expect(try !result("Plain unsweetened green tea"))
+    #expect(try !result("Mug of black coffee", capturedText: "Coffee without milk or sugar"))
+    #expect(try result("Black coffee", capturedText: "A dash of milk in my coffee"))
+    #expect(try result("Green tea with honey"))
+    #expect(try result("Black coffee", sweetened: true))
+}

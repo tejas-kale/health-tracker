@@ -197,3 +197,70 @@ public extension View {
     }
 }
 #endif
+
+#if os(macOS)
+struct MacJournalSidebarStatus: View {
+    let store: HealthStore
+    let syncFailed: Bool
+    @State private var modelStatus: HealthModelStatus?
+    @State private var enrichmentCount: Int?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(modelTitle)
+                .font(.callout.weight(.semibold))
+            Text(modelReadiness)
+                .accessibilityIdentifier("sidebar-model-status")
+            Text(enrichmentStatus)
+                .accessibilityIdentifier("sidebar-enrichment-status")
+            Text(syncStatus)
+                .accessibilityIdentifier("sidebar-sync-status")
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.bar)
+        .task { modelStatus = await HealthModelManager.shared.status() }
+        .onReceive(NotificationCenter.default.publisher(for: .healthTrackerModelReadinessDidChange)) { _ in
+            Task { modelStatus = await HealthModelManager.shared.status() }
+        }
+        .task {
+            do {
+                for try await count in store.pendingEnrichmentCountUpdates() { enrichmentCount = count }
+            } catch is CancellationError {
+            } catch {
+                enrichmentCount = nil
+            }
+        }
+    }
+
+    private var modelTitle: String {
+        guard let modelStatus, modelStatus.repository != .mac else { return "Mac 26B-A4B" }
+        return modelStatus.repository.name
+    }
+
+    private var modelReadiness: String {
+        guard let modelStatus else { return "Checking local model…" }
+        if !modelStatus.isInferenceSupported { return "Local inference unavailable" }
+        if modelStatus.isDownloading { return "Downloading model…" }
+        return modelStatus.isDownloaded ? "Model ready" : "Model not downloaded"
+    }
+
+    private var enrichmentStatus: String {
+        guard let enrichmentCount else { return "Enrichment status unavailable" }
+        switch enrichmentCount {
+        case 0: return "No Intake awaiting enrichment"
+        case 1: return "1 Intake awaiting enrichment"
+        default: return "\(enrichmentCount.formatted()) Intakes awaiting enrichment"
+        }
+    }
+
+    private var syncStatus: String {
+        if store.cloudKitSetupFailed || syncFailed { return "iCloud unavailable" }
+        guard let engine = store.syncEngine else { return "Local journal" }
+        if engine.isSynchronizing { return "Syncing with iCloud…" }
+        return engine.isRunning ? "iCloud sync enabled" : "Starting iCloud sync…"
+    }
+}
+#endif

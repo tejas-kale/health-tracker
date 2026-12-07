@@ -77,13 +77,36 @@ extension IntakeExtraction {
                 return PlantCatalog.shared.plant(id: id)?.id ?? name
             }
         }
-        intake.breaksFast = kind != .beverage || liquidSugar || !Self.cleanFastDrinks.contains(PlantCatalog.normalize(title))
+        intake.breaksFast = kind != .beverage || liquidSugar || !Self.isCleanFastDrink(title, evidence: base.captureText)
         return intake
     }
 
+    private static func isCleanFastDrink(_ title: String, evidence: String?) -> Bool {
+        let plainTitle = PlantCatalog.normalize(title).trimmingCharacters(in: .punctuationCharacters)
+        let normalized = plainTitle
+            .replacingOccurrences(
+                of: #"^(?:(?:a|one|[0-9]+) )?(?:(?:small|large) )?(?:(?:cup|mug|glass)s? of )?"#,
+                with: "",
+                options: .regularExpression
+            )
+            .replacingOccurrences(of: #"^(?:(?:plain|unsweetened|decaf) )+"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"(?:,? unsweetened)$"#, with: "", options: .regularExpression)
+        let explicitlyPlainTea = normalized == "tea"
+            && plainTitle.range(of: #"\b(?:plain|unsweetened)\b"#, options: .regularExpression) != nil
+        guard cleanFastDrinks.contains(normalized) || explicitlyPlainTea else { return false }
+
+        let ingredients = "milk|cream|creamer|sugar|syrup|honey|sweetener|jaggery"
+        let context = PlantCatalog.normalize(evidence ?? "")
+        let additions = context.replacingOccurrences(
+            of: "\\b(?:no|without) (?:added )?(?:\(ingredients))(?: (?:or|and) (?:\(ingredients)))*\\b",
+            with: "",
+            options: .regularExpression
+        )
+        return additions.range(of: "\\b(?:\(ingredients))\\b", options: .regularExpression) == nil
+    }
+
     private static let cleanFastDrinks: Set<String> = [
-        "water", "plain water", "sparkling water", "still water",
-        "black coffee", "unsweetened black coffee", "espresso", "plain tea",
-        "unsweetened tea", "black tea", "green tea", "plain black tea", "plain green tea",
+        "water", "sparkling water", "still water",
+        "black coffee", "espresso", "black tea", "green tea",
     ]
 }

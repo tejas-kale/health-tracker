@@ -297,30 +297,51 @@ private struct SimulatorWeeklyReviewFixture: HealthInferenceEngine {
 struct WeeklyReviewRegenerationMonitor: ViewModifier {
     let store: HealthStore
     @Environment(\.scenePhase) private var scenePhase
+    @State private var isRegenerating = false
 
     func body(content: Content) -> some View {
-        content.task(id: scenePhase) {
-            guard scenePhase == .active else { return }
-            do {
-                for try await pending in store.pendingWeeklyReviewRegenerationUpdates() {
-                    let model = await HealthModelManager.shared.status()
-                    guard model.isDownloaded, model.isInferenceSupported else { continue }
-                    for review in pending {
-                        do {
-                            _ = try await store.generateWeeklyReview(
-                                for: review.week, using: HealthModelManager.shared, origin: .mac,
-                                modelRepository: model.repository.rawValue
-                            )
-                        } catch is CancellationError {
-                            return
-                        } catch {
-                            // A pending request stays available for a later attempt.
-                        }
+        content
+            .task(id: scenePhase) {
+                guard scenePhase == .active else { return }
+                do {
+                    for try await _ in store.pendingWeeklyReviewRegenerationUpdates() {
+                        await regeneratePending()
                     }
+                } catch {
+                    // A foreground transition restarts observation.
                 }
-            } catch {
-                // A foreground transition restarts observation.
             }
+            .onReceive(NotificationCenter.default.publisher(for: .healthTrackerModelReadinessDidChange)) { _ in
+                Task { await regeneratePending() }
+            }
+    }
+
+    private func regeneratePending() async {
+        guard scenePhase == .active, !isRegenerating, !Task.isCancelled else { return }
+        isRegenerating = true
+        defer { isRegenerating = false }
+
+        let model = await HealthModelManager.shared.status()
+        guard model.isDownloaded, model.isInferenceSupported, !model.isGenerating else { return }
+        do {
+            for review in try store.pendingWeeklyReviewRegenerations() {
+                guard !Task.isCancelled else { return }
+                do {
+                    _ = try await store.generateWeeklyReview(
+                        for: review.week, using: HealthModelManager.shared, origin: .mac,
+                        modelRepository: model.repository.rawValue
+                    )
+                } catch is CancellationError {
+                    return
+                } catch HealthInferenceFailure.busy {
+                    // Model completion publishes another readiness change.
+                    return
+                } catch {
+                    // A failed request stays pending for the next trigger.
+                }
+            }
+        } catch {
+            // A later store or model update can retry.
         }
     }
 }

@@ -159,9 +159,8 @@ extension HealthStore {
     }
 
     private static func saveEnrichmentProgress(_ progress: IntakeEnrichmentProgress, for intakeID: UUID, in db: Database) throws {
-        guard let id = UUID(uuidString: progress.requestID) else { throw HealthInferenceFailure.invalidResponse }
         try IntakeEnrichmentRun.upsert {
-            IntakeEnrichmentRun(id: id, intakeID: intakeID, progress: progress)
+            IntakeEnrichmentRun(id: progress.requestID, intakeID: intakeID, progress: progress)
         }
         .execute(db)
     }
@@ -176,8 +175,7 @@ extension HealthStore {
                   request.id == job.intake.enrichmentRequest?.id,
                   request.editRevision == current.editRevision,
                   current.userEditedAt == job.intake.userEditedAt,
-                  let requestID = UUID(uuidString: request.id),
-                  let run = try IntakeEnrichmentRun.find(requestID).fetchOne(db),
+                  let run = try IntakeEnrichmentRun.find(request.id).fetchOne(db),
                   run.intakeID == current.id,
                   run.progress.requestID == request.id,
                   run.progress.status == .running,

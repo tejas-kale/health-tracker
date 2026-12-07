@@ -11,11 +11,7 @@ public struct WeeklyReviewWeek: Sendable, Equatable {
 
     public static func containing(_ date: Date, calendar: Calendar = .current) -> Self {
         let interval = PlantDiversity.week(containing: date, calendar: calendar)
-        var gregorian = Calendar(identifier: .gregorian)
-        gregorian.timeZone = calendar.timeZone
-        let dateParts = gregorian.dateComponents([.year, .month, .day], from: interval.start)
-        let key = String(format: "%04d-%02d-%02d", dateParts.year ?? 0, dateParts.month ?? 0, dateParts.day ?? 0)
-        return Self(interval: interval, key: key)
+        return Self(interval: interval, key: calendar.civilDayKey(for: interval.start))
     }
 
     public static func latestCompleted(asOf date: Date = .now, calendar: Calendar = .current) -> Self {

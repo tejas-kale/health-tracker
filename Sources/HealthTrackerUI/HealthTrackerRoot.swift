@@ -1,7 +1,6 @@
 import Foundation
 import HealthTrackerCore
 #if os(macOS)
-import HealthTrackerInference
 #endif
 import SwiftUI
 
@@ -107,8 +106,6 @@ private struct JournalNavigation: View {
     #endif
     #if os(macOS)
     @State private var selection: JournalDestination? = .today
-    @State private var modelStatus: HealthModelStatus?
-    @State private var enrichmentCount: Int?
     #endif
 
     private var setupPresented: Binding<Bool> {
@@ -143,18 +140,6 @@ private struct JournalNavigation: View {
             .sheet(isPresented: setupPresented) {
                 FirstRunSetupView(store: store) { setupCompleted = true }
             }
-            .task { modelStatus = await HealthModelManager.shared.status() }
-            .onReceive(NotificationCenter.default.publisher(for: .healthTrackerModelReadinessDidChange)) { _ in
-                Task { modelStatus = await HealthModelManager.shared.status() }
-            }
-            .task {
-                do {
-                    for try await count in store.pendingEnrichmentCountUpdates() { enrichmentCount = count }
-                } catch is CancellationError {
-                } catch {
-                    enrichmentCount = nil
-                }
-            }
             .modifier(WeeklyReviewRegenerationMonitor(store: store))
             .modifier(MacIntakeEnrichmentMonitor(store: store))
             .modifier(MacHealthDataLifecycle(store: store))
@@ -177,9 +162,7 @@ private struct JournalNavigation: View {
             .task { await nudges.observeJournal(store) }
             .onChange(of: nudges.route, initial: true) { _, _ in routePendingNudge() }
             .sheet(item: $openNudge) { reminder in
-                NavigationStack {
-                    nudgeSheet(reminder)
-                }
+                NudgeActionSheet(store: store, reminder: reminder, dinnerTime: nudges.preferences.time(for: .dinner))
             }
             .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
                 nudges.refresh()
@@ -240,21 +223,7 @@ private struct JournalNavigation: View {
             }
             .navigationTitle("Health Tracker")
             .safeAreaInset(edge: .bottom) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(modelTitle)
-                        .font(.callout.weight(.semibold))
-                    Text(modelReadiness)
-                        .accessibilityIdentifier("sidebar-model-status")
-                    Text(enrichmentStatus)
-                        .accessibilityIdentifier("sidebar-enrichment-status")
-                    Text(syncStatus)
-                        .accessibilityIdentifier("sidebar-sync-status")
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.bar)
+                MacJournalSidebarStatus(store: store, syncFailed: syncFailed)
             }
             .navigationSplitViewColumnWidth(min: 168, ideal: 196, max: 250)
         } detail: {
@@ -312,7 +281,7 @@ private struct JournalNavigation: View {
                         ProgramProgressionView(store: store, program: program, date: context.date)
                     }
                     if let day = Calendar.current.dateInterval(of: .day, for: context.date) {
-                        IntakeTimeline(store: store, day: day, phase: program?.phase ?? 0)
+                        IntakeTimeline(store: store, day: day)
                         TodayHealthFooter(store: store, day: day)
                     }
                 }
@@ -367,54 +336,7 @@ private struct JournalNavigation: View {
         }
     }
 
-    @ViewBuilder
-    private func nudgeSheet(_ reminder: NudgeOccurrence) -> some View {
-        switch reminder.kind {
-        case .dailyCheckIn:
-            DailyCheckInView(store: store, date: reminder.day)
-        case .dinner:
-            let calendar = Calendar.current
-            let timestamp = calendar.isDateInToday(reminder.day) ? Date()
-                : calendar.date(bySettingHour: 18, minute: 45, second: 0, of: reminder.day) ?? reminder.day
-            ManualIntakeView(store: store, occurredAt: timestamp)
-        case .waist:
-            let unit = (try? store.metricSettings().unit) ?? .metric
-            BodyMeasurementForm(store: store, kind: .waist, unit: unit)
-        case .plantSpecies, .weeklyReview:
-            EmptyView()
-        }
-    }
     #endif
-
-    #if os(macOS)
-    private var modelTitle: String {
-        guard let modelStatus, modelStatus.repository != .mac else { return "Mac 26B-A4B" }
-        return modelStatus.repository.name
-    }
-
-    private var modelReadiness: String {
-        guard let modelStatus else { return "Checking local model…" }
-        if !modelStatus.isInferenceSupported { return "Local inference unavailable" }
-        if modelStatus.isDownloading { return "Downloading model…" }
-        return modelStatus.isDownloaded ? "Model ready" : "Model not downloaded"
-    }
-
-    private var enrichmentStatus: String {
-        guard let enrichmentCount else { return "Enrichment status unavailable" }
-        switch enrichmentCount {
-        case 0: return "No Intake awaiting enrichment"
-        case 1: return "1 Intake awaiting enrichment"
-        default: return "\(enrichmentCount.formatted()) Intakes awaiting enrichment"
-        }
-    }
-    #endif
-
-    private var syncStatus: String {
-        if store.cloudKitSetupFailed || syncFailed { return "iCloud unavailable" }
-        guard let engine = store.syncEngine else { return "Local journal" }
-        if engine.isSynchronizing { return "Syncing with iCloud…" }
-        return engine.isRunning ? "iCloud sync enabled" : "Starting iCloud sync…"
-    }
 }
 
 private struct ProgramHeader: View {

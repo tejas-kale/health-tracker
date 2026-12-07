@@ -96,7 +96,7 @@ struct ManualIntakeView: View {
         }
         .task(id: draft.occurredAt) {
             do {
-                activePhase = try store.phase(on: draft.occurredAt) ?? 0
+                activePhase = try store.phase(at: draft.occurredAt) ?? 0
             } catch {
                 showError = true
             }

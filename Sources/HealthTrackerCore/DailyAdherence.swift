@@ -109,6 +109,7 @@ extension HealthStore {
                 intakes: intakesByDay[day.start, default: []],
                 previousIntakes: intakesByDay[yesterday, default: []],
                 checkIn: checkInsByDay[DailyCheckIn.key(for: day.start, calendar: calendar)],
+                transitions: transitions,
                 asOf: asOf
             ))
             yesterday = day.start
@@ -120,21 +121,32 @@ extension HealthStore {
 
     private static func evaluateAdherence(
         day: DateInterval, phase: Int, intakes: [Intake], previousIntakes: [Intake],
-        checkIn: DailyCheckIn?, asOf: Date
+        checkIn: DailyCheckIn?, transitions: [PhaseTransition], asOf: Date
     ) -> DailyAdherence {
-        let window = phase >= Habit.overnightFast.rawValue
+        let activeIntakes = intakes.map {
+            (intake: $0, phase: PhaseTransition.phase(at: $0.occurredAt, in: transitions))
+        }
+        let inferredWindow = phase >= Habit.overnightFast.rawValue
             ? fastingWindow(day: day, intakes: intakes, previousIntakes: previousIntakes, checkIn: checkIn, asOf: asOf)
             : nil
-        let slips = Set(intakes.flatMap { $0.slipHabits(activePhase: phase) })
+        let window = inferredWindow.flatMap { fast -> FastingWindow? in
+            if !fast.isManual, let endedAt = fast.endedAt,
+               PhaseTransition.phase(at: endedAt, in: transitions) < Habit.overnightFast.rawValue {
+                return nil
+            }
+            return fast
+        }
+        let slips = Set(activeIntakes.flatMap { $0.intake.slipHabits(activePhase: $0.phase) })
         var states: [Habit: AdherenceState] = [:]
         for habit in Habit.active(in: phase) {
             states[habit] = checkIn?.states[habit] ?? {
                 if slips.contains(habit) { return .slip }
+                let scoredIntakes = activeIntakes.filter { $0.phase >= habit.rawValue }.map(\.intake)
                 switch habit {
                 case .liquidSugar: return .unlogged
-                case .overnightFast: return fastingState(window: window, intakes: intakes, asOf: asOf)
-                case .wholeFoods: return intakes.contains { $0.kind != .beverage && $0.wholeFood == true } ? .onTarget : .unlogged
-                case .plantDiversity: return intakes.contains(where: \.fermentedServing) ? .onTarget : .unlogged
+                case .overnightFast: return fastingState(window: window, intakes: scoredIntakes, asOf: asOf)
+                case .wholeFoods: return scoredIntakes.contains { $0.kind != .beverage && $0.wholeFood == true } ? .onTarget : .unlogged
+                case .plantDiversity: return scoredIntakes.contains(where: \.fermentedServing) ? .onTarget : .unlogged
                 }
             }()
         }

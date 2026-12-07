@@ -54,10 +54,7 @@ public struct DailyCheckIn: Identifiable, Sendable {
     }
 
     static func key(for date: Date, calendar: Calendar) -> String {
-        var gregorian = Calendar(identifier: .gregorian)
-        gregorian.timeZone = calendar.timeZone
-        let components = gregorian.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", components.year ?? 0, components.month ?? 0, components.day ?? 0)
+        calendar.civilDayKey(for: date)
     }
 
     private static func identifier(for key: String) -> UUID {

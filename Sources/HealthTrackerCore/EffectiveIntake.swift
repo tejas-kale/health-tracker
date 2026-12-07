@@ -2,17 +2,34 @@ import Foundation
 import SQLiteData
 
 public struct IntakeEnrichmentRequest: Codable, Sendable {
-    let id: String
+    let id: UUID
     let editRevision: String?
 
     init(editRevision: String?) {
-        self.id = UUID().uuidString.lowercased()
+        self.id = UUID()
         self.editRevision = editRevision
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, editRevision
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        editRevision = try container.decodeIfPresent(String.self, forKey: .editRevision)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        // The SQLite projection joins this stored identifier to lowercase UUID primary keys.
+        try container.encode(id.uuidString.lowercased(), forKey: .id)
+        try container.encodeIfPresent(editRevision, forKey: .editRevision)
     }
 }
 
 public struct IntakeEnrichmentProgress: Codable, Sendable {
-    let requestID: String
+    let requestID: UUID
     var status: EnrichmentStatus = .pending
     var claimID: UUID?
     var startedAt: TimeInterval?
@@ -78,12 +95,12 @@ extension HealthStore {
                 CREATE TABLE "intakeEnrichmentRuns" (
                     "id" TEXT PRIMARY KEY NOT NULL ON CONFLICT REPLACE DEFAULT (uuid()),
                     "intakeID" TEXT NOT NULL REFERENCES "intakes"("id") ON DELETE CASCADE,
-                    "progress" TEXT NOT NULL DEFAULT '{"requestID":"","status":"pending","attempts":0}'
+                    "progress" TEXT NOT NULL DEFAULT '{"requestID":"00000000-0000-0000-0000-000000000000","status":"pending","attempts":0}'
                 ) STRICT;
                 CREATE INDEX "intakeEnrichmentRuns_intakeID" ON "intakeEnrichmentRuns" ("intakeID");
 
                 INSERT INTO "intakeEnrichmentRuns" ("id", "intakeID", "progress")
-                SELECT json_extract("enrichmentProgress", '$.requestID'), "id", "enrichmentProgress"
+                SELECT lower(json_extract("enrichmentProgress", '$.requestID')), "id", "enrichmentProgress"
                 FROM "intakes"
                 WHERE json_extract("enrichmentProgress", '$.requestID') IS NOT NULL;
                 UPDATE "intakes" SET "enrichmentProgress" = NULL WHERE "enrichmentProgress" IS NOT NULL;

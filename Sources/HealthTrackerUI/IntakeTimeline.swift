@@ -5,8 +5,8 @@ import SwiftUI
 struct IntakeTimeline: View {
     let store: HealthStore
     let day: DateInterval
-    let phase: Int
 
+    @State private var transitions: [PhaseTransition] = []
     @State private var intakes: [Intake] = []
     @State private var selection: Intake?
     @State private var loadFailed = false
@@ -63,6 +63,14 @@ struct IntakeTimeline: View {
                 loadFailed = true
             }
         }
+        .task {
+            do {
+                for try await update in store.phaseTransitionUpdates() { transitions = update }
+            } catch is CancellationError {
+            } catch {
+                transitions = []
+            }
+        }
         .sheet(item: $selection) { intake in
             NavigationStack {
                 if intake.enrichmentStatus == .needsReview {
@@ -105,6 +113,7 @@ struct IntakeTimeline: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                let phase = PhaseTransition.phase(at: intake.occurredAt, in: transitions)
                 if !intake.slipHabits(activePhase: phase).isEmpty {
                     Text("Slip")
                         .font(.caption.weight(.medium))
@@ -174,6 +183,8 @@ private struct IntakeEnrichmentReviewSheet: View {
     let intake: Intake
     let onSaved: () -> Void
     @State private var photo: Data?
+    @State private var confirmDelete = false
+    @State private var deleteFailed = false
 
     var body: some View {
         IntakeReviewView(
@@ -187,6 +198,26 @@ private struct IntakeEnrichmentReviewSheet: View {
             selectedDish: false,
             onSaved: onSaved
         )
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Delete Intake", role: .destructive) { confirmDelete = true }
+                    .accessibilityIdentifier("delete-intake")
+            }
+        }
+        .confirmationDialog("Delete this Intake?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                do {
+                    try store.deleteIntake(id: intake.id)
+                    onSaved()
+                } catch {
+                    deleteFailed = true
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("Intake couldn’t be deleted", isPresented: $deleteFailed) {
+            Button("OK", role: .cancel) {}
+        }
         .task(id: intake.photoID) {
             if let id = intake.photoID {
                 photo = try? store.intakePhoto(id: id)?.jpegData

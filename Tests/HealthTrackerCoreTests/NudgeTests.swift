@@ -108,3 +108,20 @@ import Testing
     #expect(!after.permits(.dinner))
     #expect(!after.permits(.waist))
 }
+
+@Test func aPastDinnerNudgeKeepsTheOriginalConfiguredTimeAfterSnoozing() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+    let start = try Date.ISO8601FormatStyle().parse("2026-04-04T12:00:00Z")
+    let nextMorning = try Date.ISO8601FormatStyle().parse("2026-04-05T08:00:00Z")
+    let original = try Date.ISO8601FormatStyle().parse("2026-04-04T22:15:00Z")
+    var preferences = NudgePreferences()
+    preferences.setTime(.init(hour: 22, minute: 15), for: .dinner)
+    let dinner = try #require(NudgeScheduler.occurrences(
+        after: start, preferences: preferences, calendar: calendar, days: 1
+    ) { _ in NudgeDayState(phase: 2) }.first { $0.kind == .dinner })
+    #expect(dinner.delivery != original)
+    let snooze = try #require(dinner.snoozed(from: nextMorning, quietHours: preferences.quietHours, calendar: calendar))
+    preferences.setTime(.init(hour: 17, minute: 30), for: .dinner)
+    #expect(snooze.defaultLogTime(asOf: nextMorning, fallbackTime: preferences.time(for: .dinner), calendar: calendar) == original)
+}

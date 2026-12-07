@@ -156,17 +156,27 @@ public struct NudgeOccurrence: Codable, Equatable, Identifiable, Sendable {
     public let kind: NudgeKind
     public let day: Date
     public let delivery: Date
+    public let scheduledTime: Date?
 
-    public init(id: String, kind: NudgeKind, day: Date, delivery: Date) {
+    public init(id: String, kind: NudgeKind, day: Date, delivery: Date, scheduledTime: Date? = nil) {
         self.id = id
         self.kind = kind
         self.day = day
         self.delivery = delivery
+        self.scheduledTime = scheduledTime
     }
 
     public func snoozed(from date: Date, quietHours: NudgeQuietHours, calendar: Calendar) -> Self? {
         guard let delivery = quietHours.nextAllowedTime(date.addingTimeInterval(3_600), calendar: calendar) else { return nil }
-        return .init(id: Self.identifierPrefix + "snooze." + UUID().uuidString, kind: kind, day: day, delivery: delivery)
+        return .init(
+            id: Self.identifierPrefix + "snooze." + UUID().uuidString,
+            kind: kind, day: day, delivery: delivery, scheduledTime: scheduledTime
+        )
+    }
+
+    public func defaultLogTime(asOf now: Date, fallbackTime: NudgeClockTime, calendar: Calendar = .current) -> Date {
+        if calendar.isDate(day, inSameDayAs: now) { return now }
+        return scheduledTime ?? fallbackTime.date(on: day, calendar: calendar) ?? day
     }
 }
 
@@ -190,7 +200,7 @@ public enum NudgeScheduler {
                 guard state.permits(kind), let time = preferences.time(for: kind).date(on: day, calendar: calendar),
                       let delivery = preferences.quietHours.nextAllowedTime(time, calendar: calendar), delivery > date else { return nil }
                 let id = NudgeOccurrence.identifierPrefix + "\(kind.rawValue).\(Int64(day.timeIntervalSince1970))"
-                return NudgeOccurrence(id: id, kind: kind, day: day, delivery: delivery)
+                return NudgeOccurrence(id: id, kind: kind, day: day, delivery: delivery, scheduledTime: time)
             }
         }
         .sorted { ($0.delivery, $0.id) < ($1.delivery, $1.id) }
