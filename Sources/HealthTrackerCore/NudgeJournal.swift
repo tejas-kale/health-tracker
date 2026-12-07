@@ -34,7 +34,7 @@ extension HealthStore {
     public func nudgeJournalUpdates() -> AsyncValueObservation<Void> {
         ValueObservation.tracking { db in
             // Read only the tables that feed Nudge completion; edits and CloudKit merges both refresh the schedule.
-            let tables = ["phaseTransitions", "dailyCheckIns", "intakes", "plantSpeciesEdits", "bodyMeasurements", "weeklyReviews"]
+            let tables = ["phaseTransitions", "dailyCheckIns", "intakes", "intakeEnrichmentRuns", "plantSpeciesEdits", "bodyMeasurements", "weeklyReviews"]
             for table in tables {
                 _ = try Int.fetchOne(db, sql: "SELECT count(*) FROM \(table)")
             }

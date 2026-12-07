@@ -1,5 +1,8 @@
+import CloudKit
 import Foundation
+import GRDB
 import HealthTrackerCore
+import SQLiteData
 import Testing
 
 @Test func aClaimIsExclusiveAndAManualEditWinsOverItsResult() async throws {
@@ -188,9 +191,13 @@ func anOfflineEditWinsInEitherCloudArrivalOrder(proposalFirst: Bool) throws {
 
     #expect(try mac.completeIntakeEnrichment(job, applying: extraction))
     let id = original.id.uuidString.lowercased()
-    let progress = try mac.database.read { db in
-        try String.fetchOne(db, sql: #"SELECT "enrichmentProgress" FROM "intakes" WHERE "id" = ?"#, arguments: [id])
+    let proposal = try mac.database.read { db in
+        try Row.fetchOne(db, sql: """
+            SELECT "id", "progress" FROM "intakeEnrichmentRuns" WHERE "intakeID" = ?
+            """, arguments: [id])
     }
+    let proposalID: String = try #require(proposal?["id"])
+    let progress: String = try #require(proposal?["progress"])
     let rawLabels = try mac.database.read { db in
         try String.fetchOne(db, sql: #"SELECT "label" FROM "intakes" WHERE "id" = ?"#, arguments: [id])
     }
@@ -203,7 +210,9 @@ func anOfflineEditWinsInEitherCloudArrivalOrder(proposalFirst: Bool) throws {
 
     func deliverProposal() throws {
         try merged.database.write { db in
-            try db.execute(sql: #"UPDATE "intakes" SET "enrichmentProgress" = ? WHERE "id" = ?"#, arguments: [progress, id])
+            try db.execute(sql: """
+                INSERT INTO "intakeEnrichmentRuns" ("id", "intakeID", "progress") VALUES (?, ?, ?)
+                """, arguments: [proposalID, id, progress])
         }
     }
 
@@ -248,4 +257,63 @@ func anOfflineEditWinsInEitherCloudArrivalOrder(proposalFirst: Bool) throws {
     #expect(pending.label == "Lunch")
     #expect(try store.completeIntakeEnrichment(old, applying: extraction) == false)
     #expect(try store.claimIntakeEnrichment() != nil)
+}
+
+@Test func deletedIntakeRejectsAWorkerResultAndItsPreviouslySyncedChild() throws {
+    let (store, directory) = try enrichmentStore()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let intake = IntakeCapture(text: "Lunch").pendingDraft()
+    try store.saveIntake(intake)
+
+    let job = try #require(try store.claimIntakeEnrichment())
+    let id = intake.id.uuidString.lowercased()
+    let savedChild = try store.database.read { db in
+        try Row.fetchOne(db, sql: """
+            SELECT "id", "progress" FROM "intakeEnrichmentRuns" WHERE "intakeID" = ?
+            """, arguments: [id])
+    }
+    let childID: String = try #require(savedChild?["id"])
+    let progress: String = try #require(savedChild?["progress"])
+
+    try store.deleteIntake(id: intake.id)
+    #expect(try store.completeIntakeEnrichment(job, applying: extraction) == false)
+    #expect(throws: DatabaseError.self) {
+        try store.database.write { db in
+            try db.execute(sql: """
+                INSERT INTO "intakeEnrichmentRuns" ("id", "intakeID", "progress") VALUES (?, ?, ?)
+                """, arguments: [childID, id, progress])
+        }
+    }
+    #expect(try store.intake(id: intake.id) == nil)
+    #expect(try store.claimIntakeEnrichment() == nil)
+}
+
+@Test func enrichmentChildSyncsWithItsParentInThePrivateCloudKitZone() async throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let container = "iCloud.com.tejaskale.healthtracker"
+    let store = try HealthStore(
+        databaseURL: directory.appending(path: "journal.sqlite"),
+        cloudKitContainer: container
+    )
+    let engine = try #require(store.syncEngine)
+    try await engine.start()
+    defer { engine.stop() }
+
+    let intake = IntakeCapture(text: "Lunch").pendingDraft()
+    try store.saveIntake(intake)
+    let job = try #require(try store.claimIntakeEnrichment())
+    #expect(try store.completeIntakeEnrichment(job, applying: extraction))
+    try await engine.syncChanges()
+
+    let metadata = try await store.database.read { db in
+        try db.attachMetadatabase(containerIdentifier: container)
+        return try SyncMetadata.where { $0.recordType.eq("intakeEnrichmentRuns") }.fetchOne(db)
+    }
+    let child = try #require(metadata?.lastKnownServerRecord)
+    let parent = try #require(child.parent)
+    #expect(child.recordID.zoneID.ownerName == CKCurrentUserDefaultName)
+    #expect(parent.recordID.zoneID == child.recordID.zoneID)
+    #expect(parent.recordID.recordName == "\(intake.id.uuidString.lowercased()):intakes")
+    #expect(metadata?.isShared == false)
 }

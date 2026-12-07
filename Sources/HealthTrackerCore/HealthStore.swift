@@ -54,6 +54,8 @@ public final class HealthStore: Sendable {
             do {
                 syncEngine = try SyncEngine(
                     for: database,
+                    // Use a CKRecord.parent reference for the child, in the Intake's private zone.
+                    tables: IntakeEnrichmentRun.self,
                     privateTables: Program.self,
                     BodyMeasurement.self, Movement.self, MetricSettings.self,
                     PhaseTransition.self, Intake.self, PlantSpeciesEdit.self, DailyCheckIn.self,

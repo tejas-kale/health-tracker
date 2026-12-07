@@ -50,6 +50,14 @@ public struct IntakeEnrichmentResult: Codable, Sendable {
     }
 }
 
+@Table("intakeEnrichmentRuns")
+struct IntakeEnrichmentRun: Sendable {
+    let id: UUID
+    let intakeID: UUID
+    @Column(as: IntakeEnrichmentProgress.JSONRepresentation.self)
+    var progress: IntakeEnrichmentProgress
+}
+
 extension HealthStore {
     static func registerEffectiveIntakeMigration(in migrator: inout DatabaseMigrator) {
         migrator.registerMigration("projectIntakeEnrichment") { db in
@@ -63,53 +71,72 @@ extension HealthStore {
                     "enrichmentQueuedAt" = coalesce("enrichmentQueuedAt", "occurredAt")
                 WHERE "enrichmentStatus" IN ('pending', 'running');
 
+                """)
+        }
+        migrator.registerMigration("isolateIntakeEnrichmentProgress") { db in
+            try db.execute(sql: """
+                CREATE TABLE "intakeEnrichmentRuns" (
+                    "id" TEXT PRIMARY KEY NOT NULL ON CONFLICT REPLACE DEFAULT (uuid()),
+                    "intakeID" TEXT NOT NULL REFERENCES "intakes"("id") ON DELETE CASCADE,
+                    "progress" TEXT NOT NULL DEFAULT '{"requestID":"","status":"pending","attempts":0}'
+                ) STRICT;
+                CREATE INDEX "intakeEnrichmentRuns_intakeID" ON "intakeEnrichmentRuns" ("intakeID");
+
+                INSERT INTO "intakeEnrichmentRuns" ("id", "intakeID", "progress")
+                SELECT json_extract("enrichmentProgress", '$.requestID'), "id", "enrichmentProgress"
+                FROM "intakes"
+                WHERE json_extract("enrichmentProgress", '$.requestID') IS NOT NULL;
+                UPDATE "intakes" SET "enrichmentProgress" = NULL WHERE "enrichmentProgress" IS NOT NULL;
+
+                DROP VIEW IF EXISTS "effectiveIntakes";
                 CREATE VIEW "effectiveIntakes" AS
                 WITH revisions AS (
-                    SELECT *,
-                        "enrichmentRequest" IS NOT NULL
-                            AND json_extract("enrichmentRequest", '$.editRevision') IS "editRevision" AS requestCurrent,
-                        json_extract("enrichmentRequest", '$.id')
-                            = json_extract("enrichmentProgress", '$.requestID') AS progressMatches
-                    FROM "intakes"
+                    SELECT intake.*, run."progress" AS currentProgress,
+                        intake."enrichmentRequest" IS NOT NULL
+                            AND json_extract(intake."enrichmentRequest", '$.editRevision') IS intake."editRevision" AS requestCurrent,
+                        run."id" IS NOT NULL AS progressMatches
+                    FROM "intakes" AS intake
+                    LEFT JOIN "intakeEnrichmentRuns" AS run
+                        ON run."id" = json_extract(intake."enrichmentRequest", '$.id') AND run."intakeID" = intake."id"
                 ), decisions AS (
                     SELECT *,
                         requestCurrent AND progressMatches
-                            AND json_extract("enrichmentProgress", '$.status') = 'needsReview'
-                            AND json_type("enrichmentProgress", '$.result') = 'object' AS applyResult
+                            AND json_extract(currentProgress, '$.status') = 'needsReview'
+                            AND json_type(currentProgress, '$.result') = 'object' AS applyResult
                     FROM revisions
                 )
                 SELECT
                     "id",
-                    CASE WHEN applyResult THEN json_extract("enrichmentProgress", '$.result.kind') ELSE "kind" END AS "kind",
+                    CASE WHEN applyResult THEN json_extract(currentProgress, '$.result.kind') ELSE "kind" END AS "kind",
                     "occurredAt",
-                    CASE WHEN applyResult THEN json_extract("enrichmentProgress", '$.result.label') ELSE "label" END AS "label",
-                    CASE WHEN applyResult THEN json_extract("enrichmentProgress", '$.result.liquidSugar') ELSE "liquidSugar" END AS "liquidSugar",
-                    CASE WHEN applyResult THEN json_extract("enrichmentProgress", '$.result.wholeFood') ELSE "wholeFood" END AS "wholeFood",
-                    CASE WHEN applyResult THEN json_extract("enrichmentProgress", '$.result.fermentedServing') ELSE "fermentedServing" END AS "fermentedServing",
-                    CASE WHEN applyResult THEN json_extract("enrichmentProgress", '$.result.breaksFast') ELSE "breaksFast" END AS "breaksFast",
-                    CASE WHEN applyResult THEN json_extract("enrichmentProgress", '$.result.plantSpecies') ELSE "plantSpecies" END AS "plantSpecies",
+                    CASE WHEN applyResult THEN json_extract(currentProgress, '$.result.label') ELSE "label" END AS "label",
+                    CASE WHEN applyResult THEN json_extract(currentProgress, '$.result.liquidSugar') ELSE "liquidSugar" END AS "liquidSugar",
+                    CASE WHEN applyResult THEN json_extract(currentProgress, '$.result.wholeFood') ELSE "wholeFood" END AS "wholeFood",
+                    CASE WHEN applyResult THEN json_extract(currentProgress, '$.result.fermentedServing') ELSE "fermentedServing" END AS "fermentedServing",
+                    CASE WHEN applyResult THEN json_extract(currentProgress, '$.result.breaksFast') ELSE "breaksFast" END AS "breaksFast",
+                    CASE WHEN applyResult THEN json_extract(currentProgress, '$.result.plantSpecies') ELSE "plantSpecies" END AS "plantSpecies",
                     "slipContext", "photoID", "captureText",
                     CASE
                         WHEN "enrichmentRequest" IS NULL THEN "enrichmentStatus"
                         WHEN NOT requestCurrent THEN 'confirmed'
-                        WHEN progressMatches THEN json_extract("enrichmentProgress", '$.status')
+                        WHEN progressMatches THEN json_extract(currentProgress, '$.status')
                         ELSE 'pending'
                     END AS "enrichmentStatus",
                     "userEditedAt", "enrichmentQueuedAt",
                     CASE WHEN requestCurrent AND progressMatches
-                        THEN strftime('%Y-%m-%d %H:%M:%f', json_extract("enrichmentProgress", '$.startedAt'), 'unixepoch')
+                        THEN strftime('%Y-%m-%d %H:%M:%f', json_extract(currentProgress, '$.startedAt'), 'unixepoch')
                         ELSE "enrichmentStartedAt" END AS "enrichmentStartedAt",
                     CASE WHEN requestCurrent AND progressMatches
-                        THEN lower(json_extract("enrichmentProgress", '$.claimID'))
+                        THEN lower(json_extract(currentProgress, '$.claimID'))
                         ELSE "enrichmentClaimID" END AS "enrichmentClaimID",
                     CASE WHEN requestCurrent AND progressMatches
-                        THEN json_extract("enrichmentProgress", '$.attempts')
+                        THEN json_extract(currentProgress, '$.attempts')
                         ELSE "enrichmentAttempts" END AS "enrichmentAttempts",
-                    CASE WHEN applyResult THEN json_extract("enrichmentProgress", '$.result.rationale')
+                    CASE WHEN applyResult THEN json_extract(currentProgress, '$.result.rationale')
                         ELSE "enrichmentRationale" END AS "enrichmentRationale",
-                    CASE WHEN applyResult THEN json_extract("enrichmentProgress", '$.result.confidence')
+                    CASE WHEN applyResult THEN json_extract(currentProgress, '$.result.confidence')
                         ELSE "enrichmentConfidence" END AS "enrichmentConfidence",
-                    "editRevision", "enrichmentRequest", "enrichmentProgress"
+                    "editRevision", "enrichmentRequest", currentProgress AS "enrichmentProgress"
                 FROM decisions
                 """)
         }

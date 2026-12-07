@@ -199,6 +199,7 @@ extension HealthStore {
                     saved.enrichmentQueuedAt = Date()
                 }
                 if photoJPEG != nil, saved.photoID == nil { saved.photoID = UUID() }
+                saved.enrichmentProgress = nil
                 try Intake.insert { saved }.execute(db)
             }
             if let photoJPEG, let photoID = saved.photoID {

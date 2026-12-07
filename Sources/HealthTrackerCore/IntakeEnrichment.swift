@@ -158,9 +158,10 @@ extension HealthStore {
         progress.startedAt.map { Date(timeIntervalSince1970: $0 + leaseDuration) } ?? .distantPast
     }
 
-    private static func saveEnrichmentProgress(_ progress: IntakeEnrichmentProgress, for id: UUID, in db: Database) throws {
-        try Intake.find(id).update {
-            $0.enrichmentProgress = #bind(progress, as: IntakeEnrichmentProgress?.JSONRepresentation.self)
+    private static func saveEnrichmentProgress(_ progress: IntakeEnrichmentProgress, for intakeID: UUID, in db: Database) throws {
+        guard let id = UUID(uuidString: progress.requestID) else { throw HealthInferenceFailure.invalidResponse }
+        try IntakeEnrichmentRun.upsert {
+            IntakeEnrichmentRun(id: id, intakeID: intakeID, progress: progress)
         }
         .execute(db)
     }
@@ -175,10 +176,13 @@ extension HealthStore {
                   request.id == job.intake.enrichmentRequest?.id,
                   request.editRevision == current.editRevision,
                   current.userEditedAt == job.intake.userEditedAt,
-                  var progress = current.enrichmentProgress,
-                  progress.requestID == request.id,
-                  progress.status == .running,
-                  progress.claimID == job.claimID else { return false }
+                  let requestID = UUID(uuidString: request.id),
+                  let run = try IntakeEnrichmentRun.find(requestID).fetchOne(db),
+                  run.intakeID == current.id,
+                  run.progress.requestID == request.id,
+                  run.progress.status == .running,
+                  run.progress.claimID == job.claimID else { return false }
+            var progress = run.progress
             try update(&progress, current)
             progress.clearClaim()
             try Self.saveEnrichmentProgress(progress, for: current.id, in: db)
