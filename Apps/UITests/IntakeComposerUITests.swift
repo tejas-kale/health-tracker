@@ -4,9 +4,9 @@ final class IntakeComposerUITests: XCTestCase {
     @MainActor
     func testRememberedDishOpensReviewAndSaveForMacLogsPendingIntake() {
         let app = XCUIApplication()
-        app.launchEnvironment["HEALTH_TRACKER_LOCAL_ONLY"] = "1"
-        app.launchEnvironment["HEALTH_TRACKER_TEST_STORE"] = UUID().uuidString
-        app.launchEnvironment["HEALTH_TRACKER_SKIP_SETUP"] = "1"
+        app.launchEnvironment["RHYTHM_LOCAL_ONLY"] = "1"
+        app.launchEnvironment["RHYTHM_TEST_STORE"] = UUID().uuidString
+        app.launchEnvironment["RHYTHM_SKIP_SETUP"] = "1"
         app.launch()
 
         let log = app.buttons["log-intake"]
@@ -54,9 +54,9 @@ final class IntakeComposerUITests: XCTestCase {
     @MainActor
     func testUnavailableSimulatorInferenceLeavesCaptureReadyToDefer() {
         let app = XCUIApplication()
-        app.launchEnvironment["HEALTH_TRACKER_LOCAL_ONLY"] = "1"
-        app.launchEnvironment["HEALTH_TRACKER_TEST_STORE"] = UUID().uuidString
-        app.launchEnvironment["HEALTH_TRACKER_SKIP_SETUP"] = "1"
+        app.launchEnvironment["RHYTHM_LOCAL_ONLY"] = "1"
+        app.launchEnvironment["RHYTHM_TEST_STORE"] = UUID().uuidString
+        app.launchEnvironment["RHYTHM_SKIP_SETUP"] = "1"
         app.launch()
 
         let log = app.buttons["log-intake"]

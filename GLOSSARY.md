@@ -1,4 +1,4 @@
-# Health Tracker
+# Rhythm
 
 Personal metabolic health and habit-tracking domain built around a four-phase progressive program (Dr. Jason Fung & Prof. Tim Spector) and ongoing maintenance.
 

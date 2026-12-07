@@ -18,7 +18,7 @@
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
-	<key>HealthTrackerCloudKitContainer</key>
+	<key>RhythmCloudKitContainer</key>
 	<string>iCloud.com.tejaskale.healthtracker</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo of a Meal to add it to your journal.</string>

@@ -1,4 +1,4 @@
-name: HealthTracker
+name: Rhythm
 options:
   bundleIdPrefix: com.tejaskale
   deploymentTarget:
@@ -11,24 +11,24 @@ settings:
     CODE_SIGN_STYLE: Automatic
     MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
-    PRODUCT_NAME: HealthTracker
+    PRODUCT_NAME: Rhythm
     PRODUCT_BUNDLE_IDENTIFIER: com.tejaskale.healthtracker
     GENERATE_INFOPLIST_FILE: YES
-    INFOPLIST_KEY_CFBundleDisplayName: Health Tracker
+    INFOPLIST_KEY_CFBundleDisplayName: Rhythm
     INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
 packages:
-  HealthTracker:
+  Rhythm:
     path: ..
 targets:
-  HealthTrackerIOS:
+  RhythmIOS:
     type: application
     platform: iOS
     sources: [iOS, Assets.xcassets]
     dependencies:
-      - package: HealthTracker
-        product: HealthTrackerUI
+      - package: Rhythm
+        product: RhythmUI
     scheme:
-      testTargets: [HealthTrackerUITests]
+      testTargets: [RhythmUITests]
     settings:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -40,12 +40,12 @@ targets:
     info:
       path: iOS/Info.plist
       properties:
-        HealthTrackerCloudKitContainer: iCloud.com.tejaskale.healthtracker
+        RhythmCloudKitContainer: iCloud.com.tejaskale.healthtracker
         NSHealthShareUsageDescription: Read activity, body measurements and State of Mind from Apple Health to show them in your journal.
         NSCameraUsageDescription: Take a photo of a Meal to add it to your journal.
         UIBackgroundModes: [remote-notification]
     entitlements:
-      path: iOS/HealthTracker.entitlements
+      path: iOS/Rhythm.entitlements
       properties:
         aps-environment: development
         com.apple.developer.icloud-services: [CloudKit]
@@ -54,15 +54,15 @@ targets:
         com.apple.developer.healthkit.background-delivery: true
         com.apple.developer.kernel.increased-memory-limit: true
         com.apple.developer.kernel.extended-virtual-addressing: true
-  HealthTrackerMac:
+  RhythmMac:
     type: application
     platform: macOS
     sources: [macOS, Assets.xcassets]
     dependencies:
-      - package: HealthTracker
-        product: HealthTrackerUI
+      - package: Rhythm
+        product: RhythmUI
     scheme:
-      testTargets: [HealthTrackerCoreTests]
+      testTargets: [RhythmCoreTests]
     settings:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -71,9 +71,9 @@ targets:
     info:
       path: macOS/Info.plist
       properties:
-        HealthTrackerCloudKitContainer: iCloud.com.tejaskale.healthtracker
+        RhythmCloudKitContainer: iCloud.com.tejaskale.healthtracker
     entitlements:
-      path: macOS/HealthTracker.entitlements
+      path: macOS/Rhythm.entitlements
       properties:
         com.apple.developer.aps-environment: development
         com.apple.developer.icloud-services: [CloudKit]
@@ -82,24 +82,24 @@ targets:
         com.apple.security.network.client: true
         com.apple.security.files.user-selected.read-write: true
         com.apple.security.files.bookmarks.app-scope: true
-  HealthTrackerUITests:
+  RhythmUITests:
     type: bundle.ui-testing
     platform: iOS
     sources: [UITests]
     dependencies:
-      - target: HealthTrackerIOS
+      - target: RhythmIOS
     settings:
       base:
-        PRODUCT_NAME: HealthTrackerUITests
-        PRODUCT_BUNDLE_IDENTIFIER: com.tejaskale.healthtracker.uitests
-  HealthTrackerCoreTests:
+        PRODUCT_NAME: RhythmUITests
+        PRODUCT_BUNDLE_IDENTIFIER: com.tejaskale.rhythm.uitests
+  RhythmCoreTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [../Tests/HealthTrackerCoreTests]
+    sources: [../Tests/RhythmCoreTests]
     dependencies:
-      - package: HealthTracker
-        product: HealthTrackerCore
+      - package: Rhythm
+        product: RhythmCore
     settings:
       base:
-        PRODUCT_NAME: HealthTrackerCoreTests
-        PRODUCT_BUNDLE_IDENTIFIER: com.tejaskale.healthtracker.coretests
+        PRODUCT_NAME: RhythmCoreTests
+        PRODUCT_BUNDLE_IDENTIFIER: com.tejaskale.rhythm.coretests

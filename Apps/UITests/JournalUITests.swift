@@ -4,9 +4,9 @@ final class JournalUITests: XCTestCase {
     @MainActor
     func testFreshLaunchNavigationAndProgramOnRelaunch() {
         let app = XCUIApplication()
-        app.launchEnvironment["HEALTH_TRACKER_LOCAL_ONLY"] = "1"
-        app.launchEnvironment["HEALTH_TRACKER_TEST_STORE"] = UUID().uuidString
-        app.launchEnvironment["HEALTH_TRACKER_SKIP_SETUP"] = "1"
+        app.launchEnvironment["RHYTHM_LOCAL_ONLY"] = "1"
+        app.launchEnvironment["RHYTHM_TEST_STORE"] = UUID().uuidString
+        app.launchEnvironment["RHYTHM_SKIP_SETUP"] = "1"
         app.launch()
 
         let phase = app.staticTexts["program-phase"]
@@ -33,9 +33,9 @@ final class JournalUITests: XCTestCase {
     @MainActor
     func testManualIntakeCanBeEditedAndDeletedAfterRelaunch() {
         let app = XCUIApplication()
-        app.launchEnvironment["HEALTH_TRACKER_LOCAL_ONLY"] = "1"
-        app.launchEnvironment["HEALTH_TRACKER_TEST_STORE"] = UUID().uuidString
-        app.launchEnvironment["HEALTH_TRACKER_SKIP_SETUP"] = "1"
+        app.launchEnvironment["RHYTHM_LOCAL_ONLY"] = "1"
+        app.launchEnvironment["RHYTHM_TEST_STORE"] = UUID().uuidString
+        app.launchEnvironment["RHYTHM_SKIP_SETUP"] = "1"
         app.launch()
 
         let log = app.buttons["log-intake"]

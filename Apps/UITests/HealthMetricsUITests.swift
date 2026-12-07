@@ -4,8 +4,8 @@ final class HealthMetricsUITests: XCTestCase {
     @MainActor
     func testLoggingWeightAndMovementUpdatesTrends() {
         let app = XCUIApplication()
-        app.launchEnvironment["HEALTH_TRACKER_TEST_STORE"] = UUID().uuidString
-        app.launchEnvironment["HEALTH_TRACKER_SKIP_SETUP"] = "1"
+        app.launchEnvironment["RHYTHM_TEST_STORE"] = UUID().uuidString
+        app.launchEnvironment["RHYTHM_SKIP_SETUP"] = "1"
         app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
 
