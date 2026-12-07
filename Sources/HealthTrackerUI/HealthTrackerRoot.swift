@@ -94,7 +94,9 @@ private struct JournalNavigation: View {
     var body: some View {
         navigation
             .sheet(isPresented: $isLogging) {
-                IntakeComposer(store: store)
+                IntakeComposer(store: store) { capture in
+                    try await IntakeComposer.analyze(capture, store: store)
+                }
             }
             .task {
                 do {
@@ -115,6 +117,7 @@ private struct JournalNavigation: View {
             }
             #if os(macOS)
             .modifier(WeeklyReviewRegenerationMonitor(store: store))
+            .modifier(MacIntakeEnrichmentMonitor(store: store))
             .modifier(MacHealthDataLifecycle(store: store))
             #endif
             #if os(iOS)

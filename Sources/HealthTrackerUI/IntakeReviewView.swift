@@ -65,7 +65,7 @@ struct IntakeReviewView: View {
                     }
                 }
             }
-            if slip || (review.confidence ?? 1) < 0.6 {
+            if slip || (review.confidence ?? 1) < 0.65 {
                 if let rationale = review.shortRationale, !rationale.isEmpty {
                     Text(rationale)
                         .lineLimit(1)

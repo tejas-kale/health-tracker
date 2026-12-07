@@ -49,4 +49,31 @@ final class IntakeComposerUITests: XCTestCase {
         XCTAssertTrue(pendingRows.firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(pendingRows.firstMatch.label.contains("Rotis"))
     }
+
+    @MainActor
+    func testUnavailableSimulatorInferenceLeavesCaptureReadyToDefer() {
+        let app = XCUIApplication()
+        app.launchEnvironment["HEALTH_TRACKER_LOCAL_ONLY"] = "1"
+        app.launchEnvironment["HEALTH_TRACKER_TEST_STORE"] = UUID().uuidString
+        app.launch()
+
+        let log = app.buttons["log-intake"]
+        XCTAssertTrue(log.waitForExistence(timeout: 10))
+        log.tap()
+        let multiline = app.textViews["capture-description"]
+        let text = multiline.exists ? multiline : app.textFields["capture-description"]
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        text.tap()
+        text.typeText("Methi and dal")
+        app.buttons["continue-intake"].tap()
+
+        let fallback = app.staticTexts["Automatic extraction is unavailable. Use Manual or Save for Mac."]
+        XCTAssertTrue(fallback.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["manual-intake"].isEnabled)
+        app.buttons["defer-intake"].tap()
+
+        let pendingRows = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "intake-row", "Pending extraction"))
+        XCTAssertTrue(pendingRows.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(pendingRows.firstMatch.label.contains("Methi and dal"))
+    }
 }

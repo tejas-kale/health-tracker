@@ -10,6 +10,7 @@ struct IntakeTimeline: View {
     @State private var intakes: [Intake] = []
     @State private var selection: Intake?
     @State private var loadFailed = false
+    @State private var showQueueError = false
 
     var body: some View {
         JournalCard {
@@ -25,14 +26,29 @@ struct IntakeTimeline: View {
             } else {
                 ForEach(intakes) { intake in
                     Divider()
-                    Button {
-                        selection = intake
-                    } label: {
-                        intakeRow(intake)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Button {
+                            selection = intake
+                        } label: {
+                            intakeRow(intake)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(intake.enrichmentStatus == .needsReview ? "Reviews extracted Intake" : "Edits this Intake")
+                        .accessibilityIdentifier("intake-row")
+                        .contextMenu {
+                            if intake.enrichmentStatus != .pending && intake.enrichmentStatus != .running {
+                                Button("Re-analyze on Mac") { reanalyze(intake) }
+                            }
+                        }
+                        if intake.enrichmentStatus == .failed {
+                            HStack(spacing: 12) {
+                                Button("Retry on Mac") { reanalyze(intake) }
+                                Button("Edit manually") { selection = intake }
+                            }
+                            .buttonStyle(.borderless)
+                            .font(.caption)
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Edits this Intake")
-                    .accessibilityIdentifier("intake-row")
                 }
             }
         }
@@ -49,8 +65,25 @@ struct IntakeTimeline: View {
         }
         .sheet(item: $selection) { intake in
             NavigationStack {
-                ManualIntakeView(store: store, intake: intake)
+                if intake.enrichmentStatus == .needsReview {
+                    IntakeEnrichmentReviewSheet(store: store, intake: intake) {
+                        selection = nil
+                    }
+                } else {
+                    ManualIntakeView(store: store, intake: intake)
+                }
             }
+        }
+        .alert("Intake couldn’t be queued", isPresented: $showQueueError) {
+            Button("OK", role: .cancel) {}
+        }
+    }
+
+    private func reanalyze(_ intake: Intake) {
+        do {
+            try store.requestIntakeEnrichment(id: intake.id)
+        } catch {
+            showQueueError = true
         }
     }
 
@@ -67,8 +100,8 @@ struct IntakeTimeline: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(intake.title)
                     .font(.subheadline.weight(.semibold))
-                if intake.enrichmentStatus == .pending {
-                    Text("Pending extraction")
+                if let status = enrichmentLabel(intake.enrichmentStatus) {
+                    Text(status)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -95,8 +128,16 @@ struct IntakeTimeline: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
-}
 
+    private func enrichmentLabel(_ status: EnrichmentStatus) -> String? {
+        switch status {
+        case .pending, .running: "Pending extraction"
+        case .needsReview: "Review · Confirm"
+        case .failed: "Extraction unavailable"
+        case .none, .confirmed: nil
+        }
+    }
+}
 
 private struct TimelineIntakePhoto: View {
     let store: HealthStore
@@ -125,5 +166,34 @@ private struct TimelineIntakePhoto: View {
                 jpeg = nil
             }
         }
+    }
+}
+
+private struct IntakeEnrichmentReviewSheet: View {
+    let store: HealthStore
+    let intake: Intake
+    let onSaved: () -> Void
+    @State private var photo: Data?
+
+    var body: some View {
+        IntakeReviewView(
+            store: store,
+            review: IntakeComposerReview(
+                intake: intake,
+                shortRationale: intake.enrichmentRationale,
+                confidence: intake.enrichmentConfidence
+            ),
+            photoJPEG: photo,
+            selectedDish: false,
+            onSaved: onSaved
+        )
+        .task(id: intake.photoID) {
+            if let id = intake.photoID {
+                photo = try? store.intakePhoto(id: id)?.jpegData
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 450, minHeight: 420)
+        #endif
     }
 }

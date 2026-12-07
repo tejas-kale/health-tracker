@@ -2,10 +2,15 @@ import Foundation
 import HealthTrackerCore
 import OSLog
 
+public extension Notification.Name {
+    static let healthTrackerModelReadinessDidChange = Self("healthTracker.modelReadinessDidChange")
+}
+
 public struct HealthModelStatus: Equatable, Sendable {
     public let repository: HealthModelRepository
     public let isDownloaded: Bool
     public let isDownloading: Bool
+    public let isGenerating: Bool
     public let storageBytes: Int64
     public let isInferenceSupported: Bool
 }
@@ -28,7 +33,6 @@ public actor HealthModelManager: HealthInferenceEngine {
     private var idleTask: Task<Void, Never>?
     private var applicationIsInBackground = false
     private var repository: HealthModelRepository
-    private var statusObservers: [UUID: AsyncStream<HealthModelStatus>.Continuation] = [:]
 
     private init() {
         repository = UserDefaults.standard.string(forKey: Self.repositoryPreference)
@@ -41,30 +45,10 @@ public actor HealthModelManager: HealthInferenceEngine {
             repository: repository,
             isDownloaded: directory.map(storage.isDownloaded(at:)) ?? false,
             isDownloading: downloadInProgress,
+            isGenerating: activeGeneration != nil,
             storageBytes: directory.map(storage.byteCount(at:)) ?? 0,
             isInferenceSupported: Self.platformSupports(repository)
         )
-    }
-
-    public func statusUpdates() -> AsyncStream<HealthModelStatus> {
-        let id = UUID()
-        let (stream, continuation) = AsyncStream<HealthModelStatus>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        statusObservers[id] = continuation
-        continuation.yield(status())
-        continuation.onTermination = { [weak self] _ in
-            Task { await self?.removeStatusObserver(id) }
-        }
-        return stream
-    }
-
-    private func removeStatusObserver(_ id: UUID) {
-        statusObservers.removeValue(forKey: id)
-    }
-
-    private func publishStatus() {
-        guard !statusObservers.isEmpty else { return }
-        let current = status()
-        for observer in statusObservers.values { observer.yield(current) }
     }
 
     public func setRepository(_ value: String) async throws {
@@ -75,8 +59,8 @@ public actor HealthModelManager: HealthInferenceEngine {
         guard !downloadInProgress, activeGeneration == nil else { throw HealthInferenceFailure.busy }
         repository = newRepository
         UserDefaults.standard.set(newRepository.rawValue, forKey: Self.repositoryPreference)
-        publishStatus()
         await unload()
+        postReadinessChange()
     }
 
     public func setToken(_ token: String?) throws {
@@ -92,10 +76,10 @@ public actor HealthModelManager: HealthInferenceEngine {
         try requireSupportedPlatform()
         guard !downloadInProgress else { throw HealthInferenceFailure.busy }
         downloadInProgress = true
-        publishStatus()
+        postReadinessChange()
         defer {
             downloadInProgress = false
-            publishStatus()
+            postReadinessChange()
         }
         try await storage.download(repository: repository, bearerToken: ModelToken.read(), progress: progress)
     }
@@ -183,6 +167,7 @@ public actor HealthModelManager: HealthInferenceEngine {
         defer {
             activeGeneration = nil
             scheduleIdleUnload()
+            postReadinessChange()
         }
         return try await withTaskCancellationHandler {
             let response = try await active.value
@@ -190,6 +175,12 @@ public actor HealthModelManager: HealthInferenceEngine {
             return response
         } onCancel: {
             active.cancel()
+        }
+    }
+
+    private func postReadinessChange() {
+        Task { @MainActor in
+            NotificationCenter.default.post(name: .healthTrackerModelReadinessDidChange, object: nil)
         }
     }
 
