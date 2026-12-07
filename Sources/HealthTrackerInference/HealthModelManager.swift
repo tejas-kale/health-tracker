@@ -28,6 +28,7 @@ public actor HealthModelManager: HealthInferenceEngine {
     private var idleTask: Task<Void, Never>?
     private var applicationIsInBackground = false
     private var repository: HealthModelRepository
+    private var statusObservers: [UUID: AsyncStream<HealthModelStatus>.Continuation] = [:]
 
     private init() {
         repository = UserDefaults.standard.string(forKey: Self.repositoryPreference)
@@ -45,6 +46,27 @@ public actor HealthModelManager: HealthInferenceEngine {
         )
     }
 
+    public func statusUpdates() -> AsyncStream<HealthModelStatus> {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream<HealthModelStatus>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        statusObservers[id] = continuation
+        continuation.yield(status())
+        continuation.onTermination = { [weak self] _ in
+            Task { await self?.removeStatusObserver(id) }
+        }
+        return stream
+    }
+
+    private func removeStatusObserver(_ id: UUID) {
+        statusObservers.removeValue(forKey: id)
+    }
+
+    private func publishStatus() {
+        guard !statusObservers.isEmpty else { return }
+        let current = status()
+        for observer in statusObservers.values { observer.yield(current) }
+    }
+
     public func setRepository(_ value: String) async throws {
         guard let newRepository = HealthModelRepository(rawValue: value.trimmingCharacters(in: .whitespacesAndNewlines)) else {
             throw ModelSetupFailure.invalidRepository
@@ -53,6 +75,7 @@ public actor HealthModelManager: HealthInferenceEngine {
         guard !downloadInProgress, activeGeneration == nil else { throw HealthInferenceFailure.busy }
         repository = newRepository
         UserDefaults.standard.set(newRepository.rawValue, forKey: Self.repositoryPreference)
+        publishStatus()
         await unload()
     }
 
@@ -69,7 +92,11 @@ public actor HealthModelManager: HealthInferenceEngine {
         try requireSupportedPlatform()
         guard !downloadInProgress else { throw HealthInferenceFailure.busy }
         downloadInProgress = true
-        defer { downloadInProgress = false }
+        publishStatus()
+        defer {
+            downloadInProgress = false
+            publishStatus()
+        }
         try await storage.download(repository: repository, bearerToken: ModelToken.read(), progress: progress)
     }
 

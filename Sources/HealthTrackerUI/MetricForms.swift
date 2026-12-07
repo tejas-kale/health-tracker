@@ -90,29 +90,13 @@ struct MetricSettingsForm: View {
     init(store: HealthStore, settings: MetricSettings) {
         self.store = store
         _settings = State(initialValue: settings)
-        _heightText = State(initialValue: settings.heightCm.map {
-            settings.unit.displayValue($0, for: .waist).formatted(.number.precision(.fractionLength(0...2)))
-        } ?? "")
+        _heightText = State(initialValue: HeightAndUnitsFields.displayHeight(settings))
     }
 
     var body: some View {
         MetricEntrySheet(title: "Measurement and Movement Settings", canSave: canSave) {
             Section("Body Measurements") {
-                Picker("Units", selection: $settings.unit) {
-                    ForEach(MeasurementUnit.allCases) { unit in
-                        Text(unit.title).tag(unit)
-                    }
-                }
-                .onChange(of: settings.unit) { oldUnit, newUnit in
-                    guard let display = decimal(heightText) else { return }
-                    let metric = oldUnit.metricValue(display, for: .waist)
-                    heightText = newUnit.displayValue(metric, for: .waist)
-                        .formatted(.number.precision(.fractionLength(0...2)))
-                }
-                TextField("Height (\(settings.unit.symbol(for: .waist)))", text: $heightText)
-                #if os(iOS)
-                .keyboardType(.decimalPad)
-                #endif
+                HeightAndUnitsFields(unit: $settings.unit, heightText: $heightText)
             }
             Section("Movement targets") {
                 Stepper(value: $settings.dailyStepTarget, in: 100...100_000, step: 100) {
@@ -123,13 +107,52 @@ struct MetricSettingsForm: View {
                 }
             }
         } save: {
-            settings.heightCm = decimal(heightText).map { settings.unit.metricValue($0, for: .waist) }
+            settings.heightCm = HeightAndUnitsFields.metricHeight(heightText, unit: settings.unit)
             try store.saveMetricSettings(settings)
         }
     }
 
     private var canSave: Bool {
-        heightText.isEmpty || decimal(heightText).map { $0 > 0 } == true
+        HeightAndUnitsFields.isValid(heightText)
+    }
+}
+
+struct HeightAndUnitsFields: View {
+    @Binding var unit: MeasurementUnit
+    @Binding var heightText: String
+
+    var body: some View {
+        Picker("Units", selection: $unit) {
+            ForEach(MeasurementUnit.allCases) { unit in
+                Text(unit.title).tag(unit)
+            }
+        }
+        .accessibilityIdentifier("measurement-units")
+        .onChange(of: unit) { oldUnit, newUnit in
+            guard let metric = Self.metricHeight(heightText, unit: oldUnit) else { return }
+            heightText = Self.format(metric, unit: newUnit)
+        }
+        TextField("Height (\(unit.symbol(for: .waist)))", text: $heightText)
+            .accessibilityIdentifier("measurement-height")
+            #if os(iOS)
+            .keyboardType(.decimalPad)
+            #endif
+    }
+
+    static func displayHeight(_ settings: MetricSettings) -> String {
+        settings.heightCm.map { format($0, unit: settings.unit) } ?? ""
+    }
+
+    static func metricHeight(_ text: String, unit: MeasurementUnit) -> Double? {
+        decimal(text).map { unit.metricValue($0, for: .waist) }
+    }
+
+    static func isValid(_ text: String) -> Bool {
+        text.isEmpty || decimal(text).map { $0.isFinite && $0 > 0 } == true
+    }
+
+    private static func format(_ metric: Double, unit: MeasurementUnit) -> String {
+        unit.displayValue(metric, for: .waist).formatted(.number.precision(.fractionLength(0...2)))
     }
 }
 
