@@ -56,6 +56,12 @@ public struct Intake: Identifiable, Sendable {
     @Column(as: EnrichmentStatus.RawRepresentation.self)
     public var enrichmentStatus: EnrichmentStatus
     public var userEditedAt: Date?
+    public var enrichmentQueuedAt: Date?
+    public var enrichmentStartedAt: Date?
+    public var enrichmentClaimID: UUID?
+    public var enrichmentAttempts: Int
+    public var enrichmentRationale: String?
+    public var enrichmentConfidence: Double?
 
     public init(
         id: UUID = UUID(),
@@ -71,7 +77,13 @@ public struct Intake: Identifiable, Sendable {
         photoID: UUID? = nil,
         captureText: String? = nil,
         enrichmentStatus: EnrichmentStatus = .none,
-        userEditedAt: Date? = nil
+        userEditedAt: Date? = nil,
+        enrichmentQueuedAt: Date? = nil,
+        enrichmentStartedAt: Date? = nil,
+        enrichmentClaimID: UUID? = nil,
+        enrichmentAttempts: Int = 0,
+        enrichmentRationale: String? = nil,
+        enrichmentConfidence: Double? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -87,6 +99,12 @@ public struct Intake: Identifiable, Sendable {
         self.captureText = captureText
         self.enrichmentStatus = enrichmentStatus
         self.userEditedAt = userEditedAt
+        self.enrichmentQueuedAt = enrichmentQueuedAt
+        self.enrichmentStartedAt = enrichmentStartedAt
+        self.enrichmentClaimID = enrichmentClaimID
+        self.enrichmentAttempts = enrichmentAttempts
+        self.enrichmentRationale = enrichmentRationale
+        self.enrichmentConfidence = enrichmentConfidence
     }
 
     public var title: String { label.isEmpty ? kind.title : label }
@@ -150,9 +168,13 @@ extension HealthStore {
                 switch original.enrichmentStatus {
                 case .pending, .running, .needsReview, .failed:
                     saved.enrichmentStatus = .confirmed
+                    saved.clearEnrichmentClaim()
                 case .none, .confirmed:
                     break
                 }
+            }
+            if saved.enrichmentStatus == .pending, saved.enrichmentQueuedAt == nil {
+                saved.enrichmentQueuedAt = Date()
             }
             if photoJPEG != nil, saved.photoID == nil { saved.photoID = UUID() }
             try Intake.upsert { saved }.execute(db)
