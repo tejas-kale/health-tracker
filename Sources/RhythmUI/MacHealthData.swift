@@ -6,47 +6,22 @@ import Observation
 import SwiftUI
 import UniformTypeIdentifiers
 
-extension FocusedValues {
-    @Entry var exportHealthData: (@MainActor () -> Void)?
-}
+@MainActor
+@Observable
+final class MacHealthDataExportController: Equatable {
+    private let store: HealthStore
+    private(set) var isExporting = false
+    var message: String?
 
-public struct HealthDataCommands: Commands {
-    @FocusedValue(\.exportHealthData) private var exportHealthData
-
-    public init() {}
-
-    public var body: some Commands {
-        CommandGroup(after: .saveItem) {
-            Button("Export…") { exportHealthData?() }
-                .disabled(exportHealthData == nil)
-        }
-    }
-}
-
-struct MacHealthDataLifecycle: ViewModifier {
-    let store: HealthStore
-    @Environment(\.scenePhase) private var phase
-    @State private var isExporting = false
-    @State private var message: String?
-
-    func body(content: Content) -> some View {
-        content
-            .focusedSceneValue(\.exportHealthData, startMenuExport)
-            .task(id: phase) {
-                guard phase == .active else { return }
-                await MacBackupSettings.shared.backUp(store: store, force: false)
-            }
-            .alert("Data Export", isPresented: Binding(
-                get: { message != nil },
-                set: { if !$0 { message = nil } }
-            )) {
-                Button("OK") { message = nil }
-            } message: {
-                Text(message ?? "")
-            }
+    init(store: HealthStore) {
+        self.store = store
     }
 
-    private func startMenuExport() {
+    nonisolated static func == (lhs: MacHealthDataExportController, rhs: MacHealthDataExportController) -> Bool {
+        lhs === rhs
+    }
+
+    func startExport() {
         guard !isExporting else { return }
         isExporting = true
         Task {
@@ -61,6 +36,51 @@ struct MacHealthDataLifecycle: ViewModifier {
                 message = "Couldn’t export your data. \(error.localizedDescription)"
             }
         }
+    }
+}
+
+extension FocusedValues {
+    @Entry var exportHealthData: MacHealthDataExportController?
+}
+
+public struct HealthDataCommands: Commands {
+    @FocusedValue(\.exportHealthData) private var exportHealthData
+
+    public init() {}
+
+    public var body: some Commands {
+        CommandGroup(after: .saveItem) {
+            Button("Export…") { exportHealthData?.startExport() }
+                .disabled(exportHealthData == nil)
+        }
+    }
+}
+
+struct MacHealthDataLifecycle: ViewModifier {
+    let store: HealthStore
+    @Environment(\.scenePhase) private var phase
+    @State private var exportController: MacHealthDataExportController
+
+    init(store: HealthStore) {
+        self.store = store
+        self._exportController = State(initialValue: MacHealthDataExportController(store: store))
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .focusedSceneValue(\.exportHealthData, exportController)
+            .task(id: phase) {
+                guard phase == .active else { return }
+                await MacBackupSettings.shared.backUp(store: store, force: false)
+            }
+            .alert("Data Export", isPresented: Binding(
+                get: { exportController.message != nil },
+                set: { if !$0 { exportController.message = nil } }
+            )) {
+                Button("OK") { exportController.message = nil }
+            } message: {
+                Text(exportController.message ?? "")
+            }
     }
 }
 

@@ -48,8 +48,7 @@ public struct RhythmRoot: View {
     public static func settingsView() -> some View {
         switch liveStore {
         case .success(let store):
-            NavigationStack { RhythmSettingsView(store: store) }
-                .frame(minWidth: 475, idealWidth: 540, minHeight: 450)
+            MacSettingsView(store: store)
         case .failure:
             ContentUnavailableView("Settings unavailable", systemImage: "gearshape")
         }

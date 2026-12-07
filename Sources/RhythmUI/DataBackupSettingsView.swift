@@ -58,7 +58,9 @@ public struct DataBackupSettingsView: View {
             #endif
         }
         .formStyle(.grouped)
+        #if os(iOS)
         .navigationTitle("Data & Backup")
+        #endif
         #if os(iOS)
         .sheet(isPresented: $isSharing, onDismiss: cleanShareArtifact) {
             if let shareArtifact {
