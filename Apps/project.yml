@@ -1,0 +1,103 @@
+name: HealthTracker
+options:
+  bundleIdPrefix: com.tejaskale
+  deploymentTarget:
+    iOS: "18.0"
+    macOS: "15.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    DEVELOPMENT_TEAM: NDMG62GXZA
+    CODE_SIGN_STYLE: Automatic
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    PRODUCT_NAME: HealthTracker
+    PRODUCT_BUNDLE_IDENTIFIER: com.tejaskale.healthtracker
+    GENERATE_INFOPLIST_FILE: YES
+    INFOPLIST_KEY_CFBundleDisplayName: Health Tracker
+    INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+packages:
+  HealthTracker:
+    path: ..
+targets:
+  HealthTrackerIOS:
+    type: application
+    platform: iOS
+    sources: [iOS]
+    dependencies:
+      - package: HealthTracker
+        product: HealthTrackerUI
+    scheme:
+      testTargets: [HealthTrackerUITests]
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+    info:
+      path: iOS/Info.plist
+      properties:
+        HealthTrackerCloudKitContainer: iCloud.com.tejaskale.healthtracker
+        NSHealthShareUsageDescription: Read activity, body measurements and State of Mind from Apple Health to show them in your journal.
+        NSCameraUsageDescription: Take a photo of a Meal to add it to your journal.
+        UIBackgroundModes: [remote-notification]
+    entitlements:
+      path: iOS/HealthTracker.entitlements
+      properties:
+        aps-environment: development
+        com.apple.developer.icloud-services: [CloudKit]
+        com.apple.developer.icloud-container-identifiers: [iCloud.com.tejaskale.healthtracker]
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.background-delivery: true
+        com.apple.developer.kernel.increased-memory-limit: true
+        com.apple.developer.kernel.extended-virtual-addressing: true
+  HealthTrackerMac:
+    type: application
+    platform: macOS
+    sources: [macOS]
+    dependencies:
+      - package: HealthTracker
+        product: HealthTrackerUI
+    scheme:
+      testTargets: [HealthTrackerCoreTests]
+    settings:
+      base:
+        ENABLE_HARDENED_RUNTIME: YES
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.healthcare-fitness
+    info:
+      path: macOS/Info.plist
+      properties:
+        HealthTrackerCloudKitContainer: iCloud.com.tejaskale.healthtracker
+    entitlements:
+      path: macOS/HealthTracker.entitlements
+      properties:
+        com.apple.developer.aps-environment: development
+        com.apple.developer.icloud-services: [CloudKit]
+        com.apple.developer.icloud-container-identifiers: [iCloud.com.tejaskale.healthtracker]
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.files.user-selected.read-write: true
+        com.apple.security.files.bookmarks.app-scope: true
+  HealthTrackerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: HealthTrackerIOS
+    settings:
+      base:
+        PRODUCT_NAME: HealthTrackerUITests
+        PRODUCT_BUNDLE_IDENTIFIER: com.tejaskale.healthtracker.uitests
+  HealthTrackerCoreTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [../Tests/HealthTrackerCoreTests]
+    dependencies:
+      - package: HealthTracker
+        product: HealthTrackerCore
+    settings:
+      base:
+        PRODUCT_NAME: HealthTrackerCoreTests
+        PRODUCT_BUNDLE_IDENTIFIER: com.tejaskale.healthtracker.coretests

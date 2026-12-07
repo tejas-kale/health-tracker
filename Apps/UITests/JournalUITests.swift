@@ -1,0 +1,71 @@
+import XCTest
+
+final class JournalUITests: XCTestCase {
+    @MainActor
+    func testFreshLaunchNavigationAndProgramOnRelaunch() {
+        let app = XCUIApplication()
+        app.launchEnvironment["HEALTH_TRACKER_LOCAL_ONLY"] = "1"
+        app.launchEnvironment["HEALTH_TRACKER_TEST_STORE"] = UUID().uuidString
+        app.launchEnvironment["HEALTH_TRACKER_SKIP_SETUP"] = "1"
+        app.launch()
+
+        let phase = app.staticTexts["program-phase"]
+        XCTAssertTrue(phase.waitForExistence(timeout: 10))
+        XCTAssertEqual(phase.label, "Phase 1 · Day 1")
+
+        app.buttons["log-intake"].tap()
+        XCTAssertTrue(app.staticTexts["Log Intake"].waitForExistence(timeout: 5))
+        app.buttons["close-log"].tap()
+
+        app.tabBars.buttons["Trends"].tap()
+        XCTAssertTrue(app.staticTexts["trends-heading"].exists)
+        app.tabBars.buttons["Review"].tap()
+        XCTAssertTrue(app.staticTexts["Weekly Review"].exists)
+        app.tabBars.buttons["Today"].tap()
+        XCTAssertTrue(phase.exists)
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(phase.waitForExistence(timeout: 10))
+        XCTAssertEqual(phase.label, "Phase 1 · Day 1")
+    }
+
+    @MainActor
+    func testManualIntakeCanBeEditedAndDeletedAfterRelaunch() {
+        let app = XCUIApplication()
+        app.launchEnvironment["HEALTH_TRACKER_LOCAL_ONLY"] = "1"
+        app.launchEnvironment["HEALTH_TRACKER_TEST_STORE"] = UUID().uuidString
+        app.launchEnvironment["HEALTH_TRACKER_SKIP_SETUP"] = "1"
+        app.launch()
+
+        let log = app.buttons["log-intake"]
+        XCTAssertTrue(log.waitForExistence(timeout: 10))
+        log.tap()
+        app.buttons["manual-intake"].tap()
+        let label = app.textFields["intake-label"]
+        XCTAssertTrue(label.waitForExistence(timeout: 5))
+        label.tap()
+        label.typeText("Dal")
+        app.buttons["save-intake"].tap()
+
+        let row = app.buttons["intake-row"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("Dal"))
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(label.waitForExistence(timeout: 5))
+        label.tap()
+        label.typeText(" and rice")
+        app.buttons["save-intake"].tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("Dal and rice"))
+
+        row.tap()
+        app.buttons["delete-intake"].tap()
+        app.buttons["Delete"].tap()
+        XCTAssertTrue(app.staticTexts["No Intake logged today."].waitForExistence(timeout: 5))
+    }
+}
