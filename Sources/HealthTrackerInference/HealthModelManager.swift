@@ -2,10 +2,15 @@ import Foundation
 import HealthTrackerCore
 import OSLog
 
+public extension Notification.Name {
+    static let healthTrackerModelReadinessDidChange = Self("healthTracker.modelReadinessDidChange")
+}
+
 public struct HealthModelStatus: Equatable, Sendable {
     public let repository: HealthModelRepository
     public let isDownloaded: Bool
     public let isDownloading: Bool
+    public let isGenerating: Bool
     public let storageBytes: Int64
     public let isInferenceSupported: Bool
 }
@@ -40,6 +45,7 @@ public actor HealthModelManager: HealthInferenceEngine {
             repository: repository,
             isDownloaded: directory.map(storage.isDownloaded(at:)) ?? false,
             isDownloading: downloadInProgress,
+            isGenerating: activeGeneration != nil,
             storageBytes: directory.map(storage.byteCount(at:)) ?? 0,
             isInferenceSupported: Self.platformSupports(repository)
         )
@@ -54,6 +60,7 @@ public actor HealthModelManager: HealthInferenceEngine {
         repository = newRepository
         UserDefaults.standard.set(newRepository.rawValue, forKey: Self.repositoryPreference)
         await unload()
+        postReadinessChange()
     }
 
     public func setToken(_ token: String?) throws {
@@ -69,7 +76,10 @@ public actor HealthModelManager: HealthInferenceEngine {
         try requireSupportedPlatform()
         guard !downloadInProgress else { throw HealthInferenceFailure.busy }
         downloadInProgress = true
-        defer { downloadInProgress = false }
+        defer {
+            downloadInProgress = false
+            postReadinessChange()
+        }
         try await storage.download(repository: repository, bearerToken: ModelToken.read(), progress: progress)
     }
 
@@ -156,6 +166,7 @@ public actor HealthModelManager: HealthInferenceEngine {
         defer {
             activeGeneration = nil
             scheduleIdleUnload()
+            postReadinessChange()
         }
         return try await withTaskCancellationHandler {
             let response = try await active.value
@@ -164,6 +175,10 @@ public actor HealthModelManager: HealthInferenceEngine {
         } onCancel: {
             active.cancel()
         }
+    }
+
+    private func postReadinessChange() {
+        NotificationCenter.default.post(name: .healthTrackerModelReadinessDidChange, object: nil)
     }
 
     private func scheduleIdleUnload() {
