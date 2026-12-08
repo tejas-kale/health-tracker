@@ -2,4 +2,6 @@
 .build/
 .swiftpm/
 DerivedData/
+build/
+Apps/build/
 Apps/*.xcodeproj/

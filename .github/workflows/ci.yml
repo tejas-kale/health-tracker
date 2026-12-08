@@ -1,0 +1,42 @@
+# Tests and unsigned builds on every push to main and every pull request (docs-only changes are skipped).
+# CI never signs or publishes: releases go out from the nightly TestFlight workflow or scripts/release.sh. See docs/ci.md.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**", ".scratch/**"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**", ".scratch/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  apple:
+    name: Swift tests and app builds
+    # GitHub's Xcode 27 image (macOS 27, Apple Silicon). Rhythm requires Swift 6.4.
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Toolchain
+        run: xcodebuild -version && swift --version
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate the Xcode project
+        working-directory: Apps
+        run: xcodegen generate
+      - name: Ensure Metal Toolchain
+        run: xcrun metal -v >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
+      - name: Run RhythmCoreTests (macOS)
+        run: xcodebuild test -project Apps/Rhythm.xcodeproj -scheme RhythmMac -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO MTL_COMPILER_FLAGS="-Wno-c++17-extensions" -quiet
+      - name: Build the Mac app (unsigned)
+        run: xcodebuild build -project Apps/Rhythm.xcodeproj -scheme RhythmMac -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO MTL_COMPILER_FLAGS="-Wno-c++17-extensions" -quiet
+      - name: Build the iOS app (unsigned, simulator)
+        run: xcodebuild build -project Apps/Rhythm.xcodeproj -scheme RhythmIOS -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet
