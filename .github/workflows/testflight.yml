@@ -59,7 +59,7 @@ jobs:
       - name: Ensure Metal Toolchain
         run: xcrun metal -v >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
       - name: Run RhythmCoreTests (macOS)
-        run: xcodebuild test -project Apps/Rhythm.xcodeproj -scheme RhythmMac -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO MTL_COMPILER_FLAGS="-Wno-c++17-extensions" -quiet
+        run: xcodebuild test -project Apps/Rhythm.xcodeproj -scheme RhythmMac -destination 'platform=macOS' -skipMacroValidation CODE_SIGNING_ALLOWED=NO MTL_COMPILER_FLAGS="-Wno-c++17-extensions" -quiet
       - name: Install the signing identities and API key
         env:
           DIST_P12: ${{ secrets.DIST_P12 }}

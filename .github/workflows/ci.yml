@@ -35,8 +35,8 @@ jobs:
       - name: Ensure Metal Toolchain
         run: xcrun metal -v >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
       - name: Run RhythmCoreTests (macOS)
-        run: xcodebuild test -project Apps/Rhythm.xcodeproj -scheme RhythmMac -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO MTL_COMPILER_FLAGS="-Wno-c++17-extensions" -quiet
+        run: xcodebuild test -project Apps/Rhythm.xcodeproj -scheme RhythmMac -destination 'platform=macOS' -skipMacroValidation CODE_SIGNING_ALLOWED=NO MTL_COMPILER_FLAGS="-Wno-c++17-extensions" -quiet
       - name: Build the Mac app (unsigned)
-        run: xcodebuild build -project Apps/Rhythm.xcodeproj -scheme RhythmMac -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO MTL_COMPILER_FLAGS="-Wno-c++17-extensions" -quiet
+        run: xcodebuild build -project Apps/Rhythm.xcodeproj -scheme RhythmMac -destination 'generic/platform=macOS' -skipMacroValidation CODE_SIGNING_ALLOWED=NO MTL_COMPILER_FLAGS="-Wno-c++17-extensions" -quiet
       - name: Build the iOS app (unsigned, simulator)
-        run: xcodebuild build -project Apps/Rhythm.xcodeproj -scheme RhythmIOS -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet
+        run: xcodebuild build -project Apps/Rhythm.xcodeproj -scheme RhythmIOS -destination 'generic/platform=iOS Simulator' -skipMacroValidation CODE_SIGNING_ALLOWED=NO -quiet
